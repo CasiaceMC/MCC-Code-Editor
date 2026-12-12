@@ -695,7 +695,7 @@ window.editorOverlays = (function () {
   // text — and everything from "Highlight" to the end of the line gets a
   // light purple background with bold black text (see
   // .highlight-line-decoration in main.css).
-  const HIGHLIGHT_REGEX = /Highlight\s*>\s?/;
+  const HIGHLIGHT_REGEX = /[/][/]>\s?/;
   let highlightDecorationIds = [];
   let highlightCompletionRegistered = false;
 
