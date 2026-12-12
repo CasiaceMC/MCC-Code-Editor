@@ -1188,12 +1188,10 @@ body {
 
 /* ── Highlight comment decoration ────────────────────────── */
 .highlight-line-decoration {
-  background-color: #E8E2F999;
-  color: #3A2E5C;
+  background-color: #DFCAFF;
 }
 
 .highlight-marker-decoration {
-  color: #9D80FF;
   cursor: pointer;
 }
 
