@@ -256,10 +256,75 @@ window.touchInput = (function () {
   let touchSelectionActive = false;
   let activeSelectionHandle = null; // "start" | "end" | null while a handle is being dragged
 
-  // ── Scroll lock while a handle/long-press drag is live ──────────────────
+   // ── Scroll lock while a handle/long-press drag is live ──────────────────
   let lockedScrollTop = null;
   let lockedScrollLeft = null;
   let allowScrollChange = false;
+
+  let dragActive = false;
+  let autoscrollRaf = null;
+  let autoscrollPointY = null;
+
+  const EDGE_ZONE_LINES = 2;
+  const TOP_BAR_HEIGHT = 64;
+
+  function isDragging() {
+    return dragActive;
+  }
+
+  function autoscrollTick() {
+    autoscrollRaf = null;
+    if (!dragActive || !editorInstance || !monacoInstance || autoscrollPointY === null) return;
+
+    const lineHeight = editorInstance.getOption(monacoInstance.editor.EditorOption.lineHeight);
+    const zone = lineHeight * EDGE_ZONE_LINES;
+    const bottomEdge = window.keyboardToolbar?.getVisibleBottom?.() ?? window.innerHeight;
+    const topEdge = TOP_BAR_HEIGHT;
+
+    let delta = 0;
+    if (autoscrollPointY > bottomEdge - zone) {
+      const depth = Math.min(1, (autoscrollPointY - (bottomEdge - zone)) / zone);
+      delta = Math.max(1, depth * lineHeight);
+    } else if (autoscrollPointY < topEdge + zone) {
+      const depth = Math.min(1, ((topEdge + zone) - autoscrollPointY) / zone);
+      delta = -Math.max(1, depth * lineHeight);
+    }
+
+    if (delta !== 0) {
+      const before = editorInstance.getScrollTop();
+      autoscrollDuringDrag(delta);
+      if (editorInstance.getScrollTop() !== before) {
+        const pos = getEditorPositionFromPoint(autoscrollPointX, autoscrollPointY - lineHeight);
+        if (pos) applyDragSelectionAt(pos);
+      }
+    }
+
+    autoscrollRaf = requestAnimationFrame(autoscrollTick);
+  }
+
+  let autoscrollPointX = null;
+  let applyDragSelectionAt = () => {};
+
+  function startAutoscroll(applyFn) {
+    dragActive = true;
+    applyDragSelectionAt = applyFn;
+    if (autoscrollRaf === null) autoscrollRaf = requestAnimationFrame(autoscrollTick);
+  }
+
+  function updateAutoscrollPoint(x, y) {
+    autoscrollPointX = x;
+    autoscrollPointY = y;
+  }
+
+  function stopAutoscroll() {
+    dragActive = false;
+    autoscrollPointX = null;
+    autoscrollPointY = null;
+    applyDragSelectionAt = () => {};
+    if (autoscrollRaf !== null) cancelAnimationFrame(autoscrollRaf);
+    autoscrollRaf = null;
+    window.keyboardToolbar?.refreshLayout?.();
+  }
 
   function lockScrollForDrag() {
     if (!editorInstance) return;
@@ -293,7 +358,6 @@ window.touchInput = (function () {
       }
     });
   }
-
   // ── Magnification bubble ─────────────────────────────────────────────────
   function showMagnifyBubble(x, y, text) {
     const bubble = document.getElementById("magnify-bubble");

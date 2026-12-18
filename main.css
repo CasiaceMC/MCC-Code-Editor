@@ -1,14 +1,21 @@
 
-
 html,
 body {
   margin: 0;
   padding: 0;
   height: 100%;
   width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   font-family: system-ui, -apple-system, Segoe UI, sans-serif;
   background-color: #14161A;
   color: #E8E3D8;
+}
+
+body {
+  position: fixed;
+  top: 0;
+  left: 0;
 }
 
 /* ── Toolbar ─────────────────────────────────────────────── */
@@ -1187,12 +1194,18 @@ body {
 }
 
 /* ── Highlight comment decoration ────────────────────────── */
-.highlight-line-decoration {
-  background-color: #28DFF1;
+.highlight-line-decoration,
+.monaco-editor .view-line span.highlight-line-decoration,
+.monaco-editor .view-line span span.highlight-line-decoration {
+  background-color: #B49BFF !important;
+  color: #2A2D35 !important;
+  font-style: normal !important;
 }
 
-.highlight-marker-decoration {
-  cursor: pointer;
+.monaco-editor .view-line span:has(> .highlight-line-decoration),
+.monaco-editor .view-line .highlight-line-decoration * {
+  color: #000000 !important;
+  font-style: normal !important;
 }
 
 /* ── Files panel ──────────────────────────────────────────── */
@@ -1911,4 +1924,67 @@ body {
 
 .kb-toolbar-btn:active {
   background: #32363F;
+}
+
+/* ── Keyboard toolbar dropup menu ────────────────────────── */
+#kb-action-menu {
+  position: fixed;
+  display: none;
+  flex-direction: column;
+  z-index: 10600;
+  width: 170px;
+  background: #1C1F2699;
+  border: 1px solid #2A2D35;
+  border-radius: 2px;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+#kb-action-menu.visible {
+  display: flex;
+}
+
+.kb-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #D2D4E2;
+  font-size: 12px;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  border-radius: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.kb-menu-item:hover,
+.kb-menu-item:active {
+  background: #23262E;
+}
+
+.kb-menu-item.danger {
+  color: #FF5555;
+}
+
+.kb-menu-gap {
+  height: 10px;
+  flex-shrink: 0;
+}
+
+.kb-menu-warn {
+  display: none;
+  color: #FFA040;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.kb-menu-warn.visible {
+  display: inline;
 }

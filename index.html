@@ -138,11 +138,21 @@
     <button class="kb-toolbar-btn" id="btn-redo" title="Redo" disabled>↪</button>
     <div style="flex:1;"></div>
     <button class="kb-toolbar-btn" id="kb-paste" title="Paste">Paste</button>
-    <button class="kb-toolbar-btn" id="kb-delete-selection" title="Delete Selection">Del Sel</button>
-    <button class="kb-toolbar-btn" id="kb-highlight" title="Highlight">Note</button>
-    <button class="kb-toolbar-btn" id="kb-format" title="Format">Format</button>
+    <button class="kb-toolbar-btn" id="kb-menu-btn" title="More actions">&#9776;</button>
   </div>
 
+  <!-- Keyboard toolbar dropup menu -->
+  <div id="kb-action-menu">
+    <button class="kb-menu-item" id="kb-act-format">Format</button>
+    <button class="kb-menu-item" id="kb-act-comment">Comment</button>
+    <button class="kb-menu-item" id="kb-act-duplicate">Duplicate Line</button>
+    <div class="kb-menu-gap"></div>
+    <button class="kb-menu-item danger" id="kb-act-delete-line">Delete Line</button>
+    <button class="kb-menu-item danger" id="kb-act-delete-selected">
+      <span>Delete Selected</span>
+      <span class="kb-menu-warn" id="kb-delete-selected-warn">!</span>
+    </button>
+  </div>
   <!-- Files panel -->
   <div id="files-overlay"></div>
   <div id="files-panel">

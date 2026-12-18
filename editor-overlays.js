@@ -688,21 +688,21 @@ window.editorOverlays = (function () {
     });
   }
 
-  // ── Highlight comments ──────────────────────────────────────────────────
-  // Typing "//" (or a space right after it) on an otherwise-blank line
-  // offers a "Highlight" suggestion. Accepting it replaces the "//" with
-  // the literal text "Highlight > " — not a comment marker, just plain
-  // text — and everything from "Highlight" to the end of the line gets a
-  // light purple background with bold black text (see
-  // .highlight-line-decoration in main.css).
+    // ── Highlight comments ──────────────────────────────────────────────────
+  // A line containing "//>" gets everything from "//>" to the end of the
+  // line highlighted (see .highlight-line-decoration in main.css). Typing
+  // "//" on an otherwise-blank line offers a "//>" suggestion, and
+  // accepting it (Enter/Tab) replaces the "//" with "//> ". Works in
+  // JavaScript and plain text files only, never JSON.
   const HIGHLIGHT_REGEX = /[/][/]>\s?/;
+  const HIGHLIGHT_LANGUAGES = ["javascript", "plaintext"];
   let highlightDecorationIds = [];
   let highlightCompletionRegistered = false;
 
   function refreshHighlightDecorations() {
     if (!editorInstance || !monacoInstance) return;
     const model = editorInstance.getModel();
-    if (!model) {
+    if (!model || !HIGHLIGHT_LANGUAGES.includes(model.getLanguageId())) {
       highlightDecorationIds = editorInstance.deltaDecorations(highlightDecorationIds, []);
       return;
     }
@@ -737,7 +737,7 @@ window.editorOverlays = (function () {
     if (highlightCompletionRegistered || !monacoInstance) return;
     highlightCompletionRegistered = true;
 
-    monacoInstance.languages.registerCompletionItemProvider("javascript", {
+    monacoInstance.languages.registerCompletionItemProvider(HIGHLIGHT_LANGUAGES, {
       triggerCharacters: ["/", " "],
       provideCompletionItems(model, position) {
         const line = model.getLineContent(position.lineNumber);
@@ -750,9 +750,12 @@ window.editorOverlays = (function () {
 
         return {
           suggestions: [{
-            label: "Highlight",
+            label: "//>",
+            filterText: "//",
+            sortText: "0",
+            preselect: true,
             kind: monacoInstance.languages.CompletionItemKind.Snippet,
-            insertText: "Highlight > ",
+            insertText: "//> ",
             range: new monacoInstance.Range(position.lineNumber, startCol, position.lineNumber, position.column),
             detail: "Highlight this line"
           }]

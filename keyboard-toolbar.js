@@ -31,7 +31,10 @@ window.keyboardToolbar = (function () {
     redoBtn.disabled = !model.canRedo?.();
   }
 
-  function positionKeyboardToolbar() {
+   function positionKeyboardToolbar() {
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    if (window.touchInput?.isDragging?.()) return;
+
     const bar = document.getElementById("keyboard-toolbar");
     if (!bar || !window.visualViewport) return;
 
@@ -55,6 +58,14 @@ window.keyboardToolbar = (function () {
     if (editorInstance) editorInstance.layout();
   }
 
+  function getVisibleBottom() {
+    const bar = document.getElementById("keyboard-toolbar");
+    if (bar && bar.classList.contains("visible")) {
+      return bar.getBoundingClientRect().top;
+    }
+    const vv = window.visualViewport;
+    return vv ? vv.offsetTop + vv.height : window.innerHeight;
+  }
   function syncViewportHeight() {
     const height = window.visualViewport ? window.visualViewport.height : window.innerHeight;
     document.documentElement.style.height = height + "px";
@@ -111,62 +122,246 @@ window.keyboardToolbar = (function () {
       }
     });
 
-    const deleteSelectionBtn = document.getElementById("kb-delete-selection");
-    deleteSelectionBtn?.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!editorInstance) return;
-      const selection = editorInstance.getSelection();
-      if (!selection || selection.isEmpty()) return;
+       const actionMenu = document.getElementById("kb-action-menu");
+    const menuBtn = document.getElementById("kb-menu-btn");
+    const formatItem = document.getElementById("kb-act-format");
+    const commentItem = document.getElementById("kb-act-comment");
+    const duplicateItem = document.getElementById("kb-act-duplicate");
+    const deleteLineItem = document.getElementById("kb-act-delete-line");
+    const deleteSelectedItem = document.getElementById("kb-act-delete-selected");
+    const deleteSelectedWarn = document.getElementById("kb-delete-selected-warn");
+    let warnTimer = null;
+
+    function hideWarn() {
+      clearTimeout(warnTimer);
+      deleteSelectedWarn?.classList.remove("visible");
+    }
+
+    function closeActionMenu() {
+      actionMenu?.classList.remove("visible");
+      hideWarn();
+    }
+
+    function updateMenuForLanguage() {
+      const lang = editorInstance?.getModel()?.getLanguageId();
+      if (formatItem) formatItem.style.display = (lang === "javascript" || lang === "json") ? "flex" : "none";
+      if (commentItem) commentItem.style.display = lang === "javascript" ? "flex" : "none";
+    }
+
+    function positionActionMenu() {
+      const bar = document.getElementById("keyboard-toolbar");
+      if (!actionMenu || !bar) return;
+      const barRect = bar.getBoundingClientRect();
+      const menuRect = actionMenu.getBoundingClientRect();
+      const margin = 8;
+      const vv = window.visualViewport;
+      const rightEdge = vv ? vv.offsetLeft + vv.width : window.innerWidth;
+      const left = Math.max(margin, rightEdge - menuRect.width - margin);
+      actionMenu.style.left = left + "px";
+      actionMenu.style.top = Math.max(margin, barRect.top - menuRect.height - 4) + "px";
+    }
+
+    function runMenuEdit(source, edits, after) {
       editorInstance.pushUndoStop();
-      editorInstance.executeEdits("kb-delete-selection", [{
-        range: selection,
-        text: ""
-      }]);
+      editorInstance.executeEdits(source, edits);
+      if (after) after();
       editorInstance.pushUndoStop();
       editorInstance.focus();
       updateUndoRedo();
-    });
+    }
 
-    const highlightBtn = document.getElementById("kb-highlight");
-    highlightBtn?.addEventListener("pointerdown", (e) => {
+    function endPositionOf(startLine, startCol, text) {
+      const parts = text.split(/\r\n|\r|\n/);
+      if (parts.length === 1) return { line: startLine, col: startCol + text.length };
+      return { line: startLine + parts.length - 1, col: parts[parts.length - 1].length + 1 };
+    }
+
+    function bindMenuItem(el, handler) {
+      el?.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!editorInstance || !editorInstance.getModel()) return;
+        handler();
+      });
+    }
+
+    actionMenu?.addEventListener("pointerdown", (e) => e.preventDefault());
+
+    menuBtn?.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (!editorInstance) return;
-      const selection = editorInstance.getSelection();
-      if (!selection || selection.isEmpty()) return;
+      if (!actionMenu) return;
+      if (actionMenu.classList.contains("visible")) {
+        closeActionMenu();
+        return;
+      }
+      updateMenuForLanguage();
+      actionMenu.classList.add("visible");
+      positionActionMenu();
+    });
+
+    document.addEventListener("pointerdown", (e) => {
+      if (!actionMenu || !actionMenu.classList.contains("visible")) return;
+      if (actionMenu.contains(e.target) || (menuBtn && menuBtn.contains(e.target))) return;
+      closeActionMenu();
+    }, true);
+
+    editorInstance?.onKeyDown(() => closeActionMenu());
+    editorInstance?.onDidType(() => closeActionMenu());
+
+    editorInstance?.onDidChangeCursorSelection((ev) => {
+      if (!ev.selection.isEmpty()) hideWarn();
+    });
+
+    window.visualViewport.addEventListener("resize", () => {
+      const vv = window.visualViewport;
+      const keyboardHeight = window.innerHeight - vv.height - vv.offsetTop;
+      if (keyboardHeight <= KEYBOARD_HEIGHT_THRESHOLD) closeActionMenu();
+    });
+
+    bindMenuItem(formatItem, () => {
+      editorInstance.getAction("editor.action.formatDocument")?.run();
+      editorInstance.focus();
+    });
+
+    bindMenuItem(commentItem, () => {
       const model = editorInstance.getModel();
-      const selectedText = model.getValueInRange(selection);
-      editorInstance.pushUndoStop();
-      editorInstance.executeEdits("kb-highlight", [{
-        range: selection,
-        text: "Highlight > " + selectedText
+      if (model.getLanguageId() !== "javascript") return;
+
+      const selection = editorInstance.getSelection();
+
+      if (selection && !selection.isEmpty()) {
+        const text = model.getValueInRange(selection);
+        const start = selection.getStartPosition();
+        const isWrapped = text.length >= 4 && text.startsWith("/*") && text.endsWith("*/");
+        const newText = isWrapped ? text.slice(2, -2) : "/*" + text + "*/";
+        const end = endPositionOf(start.lineNumber, start.column, newText);
+
+        runMenuEdit("kb-comment", [{ range: selection, text: newText }], () => {
+          editorInstance.setSelection(
+            monacoInstance.Selection.fromPositions(
+              { lineNumber: start.lineNumber, column: start.column },
+              { lineNumber: end.line, column: end.col }
+            )
+          );
+        });
+        return;
+      }
+
+      const pos = editorInstance.getPosition();
+      if (!pos) return;
+      const line = pos.lineNumber;
+      const content = model.getLineContent(line);
+      const match = /^(\s*)\/\/(?!>) ?/.exec(content);
+
+      if (match) {
+        runMenuEdit("kb-comment", [{
+          range: {
+            startLineNumber: line,
+            startColumn: match[1].length + 1,
+            endLineNumber: line,
+            endColumn: match[0].length + 1
+          },
+          text: ""
+        }]);
+        return;
+      }
+
+      if (content.trim() === "") return;
+      const indentLength = content.match(/^\s*/)[0].length;
+      runMenuEdit("kb-comment", [{
+        range: {
+          startLineNumber: line,
+          startColumn: indentLength + 1,
+          endLineNumber: line,
+          endColumn: indentLength + 1
+        },
+        text: "// "
       }]);
-      editorInstance.pushUndoStop();
-      editorInstance.focus();
-      updateUndoRedo();
-      window.editorOverlays?.refreshHighlightDecorations?.();
     });
 
-    const formatBtn = document.getElementById("kb-format");
-    formatBtn?.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      editorInstance?.getAction("editor.action.formatDocument")?.run();
-      editorInstance?.focus();
+    bindMenuItem(duplicateItem, () => {
+      const model = editorInstance.getModel();
+      const pos = editorInstance.getPosition();
+      if (!pos) return;
+      const line = pos.lineNumber;
+      const content = model.getLineContent(line);
+
+      runMenuEdit("kb-duplicate", [{
+        range: {
+          startLineNumber: line,
+          startColumn: content.length + 1,
+          endLineNumber: line,
+          endColumn: content.length + 1
+        },
+        text: model.getEOL() + content
+      }], () => {
+        editorInstance.setPosition({ lineNumber: line + 1, column: Math.min(pos.column, content.length + 1) });
+      });
+    });
+
+    bindMenuItem(deleteLineItem, () => {
+      const model = editorInstance.getModel();
+      const pos = editorInstance.getPosition();
+      if (!pos) return;
+      const line = pos.lineNumber;
+      const lineCount = model.getLineCount();
+
+      let range;
+      let newLine;
+      if (line < lineCount) {
+        range = { startLineNumber: line, startColumn: 1, endLineNumber: line + 1, endColumn: 1 };
+        newLine = line;
+      } else if (line > 1) {
+        range = {
+          startLineNumber: line - 1,
+          startColumn: model.getLineMaxColumn(line - 1),
+          endLineNumber: line,
+          endColumn: model.getLineMaxColumn(line)
+        };
+        newLine = line - 1;
+      } else {
+        range = { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: model.getLineMaxColumn(1) };
+        newLine = 1;
+      }
+
+      runMenuEdit("kb-delete-line", [{ range: range, text: "" }], () => {
+        editorInstance.setPosition({
+          lineNumber: newLine,
+          column: Math.min(pos.column, model.getLineMaxColumn(newLine))
+        });
+      });
+    });
+
+    bindMenuItem(deleteSelectedItem, () => {
+      const selection = editorInstance.getSelection();
+      if (!selection || selection.isEmpty()) {
+        hideWarn();
+        deleteSelectedWarn?.classList.add("visible");
+        warnTimer = setTimeout(hideWarn, 3000);
+        return;
+      }
+      hideWarn();
+      runMenuEdit("kb-delete-selection", [{ range: selection, text: "" }]);
     });
   }
 
-  // ── Public API ───────────────────────────────────────────────────────────
+    // ── Public API ───────────────────────────────────────────────────────────
   function init(monaco, editor) {
     monacoInstance = monaco;
     editorInstance = editor;
     bindKeyboardToolbar();
     updateUndoRedo();
+
+    window.addEventListener("scroll", () => {
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    }, { passive: true });
   }
 
   return {
     init,
-    updateUndoRedo
+    updateUndoRedo,
+    getVisibleBottom,
+    refreshLayout: positionKeyboardToolbar
   };
 })();
