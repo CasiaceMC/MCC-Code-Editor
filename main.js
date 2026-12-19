@@ -142,7 +142,8 @@ window.languageHelpers = window.languageHelpers || {};
       selectionHighlight:       false,
       occurrencesHighlight:     "off",
       cursorSmoothCaretAnimation: "off",
-      smoothScrolling:          false
+            smoothScrolling:          false,
+      stickyScroll:             { enabled: false }
     });
 
     SUPPORTED_LANGUAGES.forEach((lang) => {

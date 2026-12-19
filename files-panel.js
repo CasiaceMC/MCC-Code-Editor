@@ -274,16 +274,38 @@ window.filesPanel = (function () {
     }
   };
 
+   let schemaPackagePromise = null;
+
+  function getSchemaPackage() {
+    if (!schemaPackagePromise) {
+      schemaPackagePromise = window.editorStorage
+        ? window.editorStorage.getPackage("schemas")
+            .then((rec) => (rec && rec.current && rec.current.files) || null)
+            .catch(() => null)
+        : Promise.resolve(null);
+    }
+    return schemaPackagePromise;
+  }
+
   function fetchSchemaContent(relPath) {
     if (schemaContentCache.has(relPath)) return schemaContentCache.get(relPath);
-    const promise = fetch(SCHEMA_ROOT + relPath)
-      .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then((schema) => (SCHEMA_PATCHES[relPath] ? SCHEMA_PATCHES[relPath](schema) : schema))
+    const promise = getSchemaPackage()
+      .then((files) => {
+        if (!files || typeof files[relPath] !== "string") return null;
+        const schema = JSON.parse(files[relPath]);
+        return SCHEMA_PATCHES[relPath] ? SCHEMA_PATCHES[relPath](schema) : schema;
+      })
       .catch((err) => { console.warn("Could not load JSON schema", relPath, err); return null; });
     schemaContentCache.set(relPath, promise);
     return promise;
   }
 
+  document.addEventListener("mcc-packages-changed", (e) => {
+    if (!e.detail || e.detail.id !== "schemas") return;
+    schemaPackagePromise = null;
+    schemaContentCache.clear();
+    rebuildJsonSchemaRegistrations();
+  });
   let schemaRebuildTimer = null;
   function scheduleSchemaRebuild() {
     clearTimeout(schemaRebuildTimer);
@@ -445,7 +467,7 @@ window.filesPanel = (function () {
         defaultManifests = defaults || { data: null, resources: null };
 
         if (!seeded && (!entries || entries.length === 0)) {
-          seedSampleProject();
+          
           return ensureProjectRoot().then(() => {
             renderFilesList();
             updateProjectNameBar();
@@ -781,239 +803,7 @@ window.filesPanel = (function () {
       window.worldArchiver?.exportWorld(packs, "test_world", dbFiles);
     });
   }
-
-  // ── Sample project seed ─────────────────────────────────────────────────
-  function seedSampleProject() {
-    const entries = [];
-    let order = 0;
-
-    function addFolder(path) {
-      entries.push({ path, name: baseName(path), parentPath: parentOf(path), type: "folder", order: order++ });
-    }
-    function addFile(path, dataObj) {
-      const content = typeof dataObj === "string" ? dataObj : JSON.stringify(dataObj, null, 2);
-      entries.push({ path, name: baseName(path), parentPath: parentOf(path), type: "file", content, order: order++ });
-    }
-
-    // ---------- Behavior Pack ----------
-    addFolder("Sample Behavior Pack");
-    addFile("Sample Behavior Pack/manifest.json", {
-      format_version: 2,
-      header: { name: "Sample Behavior Pack", description: "Demonstrates the folder + schema system.", uuid: "b6a1a1a0-0000-4000-8000-000000000001", version: [1, 0, 0], min_engine_version: [1, 21, 0] },
-      modules: [{ type: "data", uuid: "b6a1a1a0-0000-4000-8000-000000000002", version: [1, 0, 0] }]
-    });
-
-    addFolder("Sample Behavior Pack/entities");
-    addFile("Sample Behavior Pack/entities/example.json", {
-      format_version: "1.21.0",
-      "minecraft:entity": {
-        description: { identifier: "sample:example", is_spawnable: true, is_summonable: true, is_experimental: false },
-        components: { "minecraft:health": { value: 20, max: 20 }, "minecraft:collision_box": { width: 0.6, height: 1.8 } }
-      }
-    });
-
-    addFolder("Sample Behavior Pack/items");
-    addFile("Sample Behavior Pack/items/example.json", {
-      format_version: "1.21.0",
-      "minecraft:item": {
-        description: { identifier: "sample:example_item", category: "Items" },
-        components: { "minecraft:max_stack_size": 64, "minecraft:icon": "example_item" }
-      }
-    });
-
-    addFolder("Sample Behavior Pack/blocks");
-    addFile("Sample Behavior Pack/blocks/example.json", {
-      format_version: "1.21.0",
-      "minecraft:block": {
-        description: { identifier: "sample:example_block" },
-        components: { "minecraft:destructible_by_mining": { seconds_to_destroy: 1.5 }, "minecraft:friction": 0.6 }
-      }
-    });
-
-    addFolder("Sample Behavior Pack/recipes");
-    addFile("Sample Behavior Pack/recipes/example.json", {
-      format_version: "1.21.0",
-      "minecraft:recipe_shapeless": {
-        description: { identifier: "sample:example_recipe" },
-        tags: ["crafting_table"],
-        ingredients: [{ item: "minecraft:stick", count: 2 }],
-        result: { item: "sample:example_item" }
-      }
-    });
-
-    addFolder("Sample Behavior Pack/loot_tables");
-    addFile("Sample Behavior Pack/loot_tables/example.json", {
-      pools: [{ rolls: 1, entries: [{ type: "item", name: "minecraft:apple", weight: 1 }] }]
-    });
-
-    addFolder("Sample Behavior Pack/spawn_rules");
-    addFile("Sample Behavior Pack/spawn_rules/example.json", {
-      format_version: "1.21.0",
-      "minecraft:spawn_rules": {
-        description: { identifier: "sample:example", population_control: "animal" },
-        conditions: [{ "minecraft:spawns_on_surface": {}, "minecraft:brightness_filter": { min: 7, max: 15 } }]
-      }
-    });
-
-    addFolder("Sample Behavior Pack/trading");
-    addFile("Sample Behavior Pack/trading/example.json", {
-      tiers: [{ total_exp_required: 0, groups: [{ num_to_select: 1, trades: [{ wants: [{ item: "minecraft:emerald", quantity: 1 }], gives: [{ item: "sample:example_item" }] }] }] }]
-    });
-
-    addFolder("Sample Behavior Pack/animations");
-    addFile("Sample Behavior Pack/animations/example.json", {
-      format_version: "1.10.0",
-      animations: { "animation.example.idle": { loop: true, bones: {} } }
-    });
-
-    addFolder("Sample Behavior Pack/animation_controllers");
-    addFile("Sample Behavior Pack/animation_controllers/example.json", {
-      format_version: "1.10.0",
-      animation_controllers: { "controller.animation.example": { initial_state: "default", states: { default: { animations: ["idle"] } } } }
-    });
-
-    addFolder("Sample Behavior Pack/item_catalog");
-    addFile("Sample Behavior Pack/item_catalog/example.json", {
-      format_version: "1.17.0",
-      "minecraft:crafting_items_catalog": { category: { Items: { group: { "sample:example_item": {} } } } }
-    });
-
-    // ---------- Resource Pack ----------
-    addFolder("Sample Resource Pack");
-    addFile("Sample Resource Pack/manifest.json", {
-      format_version: 2,
-      header: { name: "Sample Resource Pack", description: "Demonstrates the folder + schema system.", uuid: "b6a1a1a0-0000-4000-8000-000000000003", version: [1, 0, 0], min_engine_version: [1, 21, 0] },
-      modules: [{ type: "resources", uuid: "b6a1a1a0-0000-4000-8000-000000000004", version: [1, 0, 0] }]
-    });
-
-    addFolder("Sample Resource Pack/entity");
-    addFile("Sample Resource Pack/entity/example.json", {
-      format_version: "1.10.0",
-      "minecraft:client_entity": {
-        description: {
-          identifier: "sample:example",
-          materials: { default: "entity_alphatest" },
-          textures: { default: "textures/entity/example" },
-          geometry: { default: "geometry.example" },
-          animations: { idle: "animation.example.idle" },
-          render_controllers: ["controller.render.example"]
-        }
-      }
-    });
-
-    addFolder("Sample Resource Pack/items");
-    addFile("Sample Resource Pack/items/example.json", {
-      format_version: "1.20.80",
-      "minecraft:item": { description: { identifier: "sample:example_item", category: "Equipment" }, components: { "minecraft:icon": "example_item" } }
-    });
-
-    addFolder("Sample Resource Pack/blocks");
-    addFile("Sample Resource Pack/blocks/example.json", { "sample:example_block": { textures: "example_block" } });
-
-    addFolder("Sample Resource Pack/animations");
-    addFile("Sample Resource Pack/animations/example.json", {
-      format_version: "1.8.0",
-      animations: { "animation.example.idle": { loop: true, bones: {} } }
-    });
-
-    addFolder("Sample Resource Pack/animation_controllers");
-    addFile("Sample Resource Pack/animation_controllers/example.json", {
-      format_version: "1.10.0",
-      animation_controllers: { "controller.animation.example": { initial_state: "default", states: { default: { animations: ["idle"] } } } }
-    });
-
-    addFolder("Sample Resource Pack/attachables");
-    addFile("Sample Resource Pack/attachables/example.json", {
-      format_version: "1.10.0",
-      "minecraft:attachable": {
-        description: {
-          identifier: "sample:example_attachable",
-          materials: { default: "entity_alphatest" },
-          textures: { default: "textures/attachable/example" },
-          geometry: { default: "geometry.example" }
-        }
-      }
-    });
-
-    addFolder("Sample Resource Pack/biomes");
-    addFile("Sample Resource Pack/biomes/example.json", {
-      format_version: "1.13.0",
-      "minecraft:biome": { description: { identifier: "sample_biome" }, components: {} }
-    });
-    addFile("Sample Resource Pack/biomes/biomes_client.json", {
-      format_version: "1.1.0",
-      biomes: { sample_biome: { water_surface_color: "#44AFF5" } }
-    });
-
-    addFolder("Sample Resource Pack/models");
-    addFolder("Sample Resource Pack/models/entity");
-    addFile("Sample Resource Pack/models/entity/example.json", {
-      format_version: "1.16.0",
-      "minecraft:geometry": [{ description: { identifier: "geometry.example", texture_width: 64, texture_height: 64 }, bones: [] }]
-    });
-
-    addFolder("Sample Resource Pack/particles");
-    addFile("Sample Resource Pack/particles/example.json", {
-      format_version: "1.10.0",
-      particle_effect: { description: { identifier: "sample:example_particle", basic_render_parameters: { material: "particles_alpha", texture: "textures/particle/example" } }, components: {} }
-    });
-
-    addFolder("Sample Resource Pack/materials");
-    addFile("Sample Resource Pack/materials/example.json", { materials: { version: "1.0", example: { "+states": ["Blending"] } } });
-
-    addFolder("Sample Resource Pack/render_controllers");
-    addFile("Sample Resource Pack/render_controllers/example.json", {
-      format_version: "1.10.0",
-      render_controllers: { "controller.render.example": { geometry: "Geometry.default", materials: [{ "*": "Material.default" }], textures: ["Texture.default"] } }
-    });
-
-    addFolder("Sample Resource Pack/sounds");
-    addFile("Sample Resource Pack/sounds/sound_definitions.json", {
-      format_version: "1.14.0",
-      sound_definitions: { "example.sound": { category: "neutral", sounds: ["sounds/example/hit1"] } }
-    });
-    addFile("Sample Resource Pack/sounds/music_definitions.json", {
-      "sample:example": { event_name: "sample:example_music", max_delay: 60, min_delay: 30 }
-    });
-
-    addFolder("Sample Resource Pack/textures");
-    addFile("Sample Resource Pack/textures/terrain_texture.json", {
-      resource_pack_name: "sample_resource_pack", texture_name: "atlas.terrain",
-      texture_data: { example_block: { textures: "textures/blocks/example_block" } }
-    });
-    addFile("Sample Resource Pack/textures/item_texture.json", {
-      resource_pack_name: "sample_resource_pack", texture_name: "atlas.items",
-      texture_data: { example_item: { textures: "textures/items/example_item" } }
-    });
-    addFile("Sample Resource Pack/textures/texture_set.json", {
-      format_version: "1.16.100",
-      "minecraft:texture_set": { color: "example_block" }
-    });
-    addFile("Sample Resource Pack/textures/textures_list.json", ["textures/blocks/example_block", "textures/items/example_item"]);
-    addFile("Sample Resource Pack/textures/flipbook_textures.json", [{ flipbook_texture: "textures/blocks/example_flip", atlas_tile: "example_flip", ticks_per_frame: 4 }]);
-
-    addFolder("Sample Resource Pack/fog");
-    addFile("Sample Resource Pack/fog/example.json", {
-      format_version: "1.16.100",
-      "minecraft:fog_settings": { description: { identifier: "sample:example_fog" }, distance: {} }
-    });
-
-    // ---------- General ----------
-    addFile("languages.json", ["en_US"]);
-    addFile("world_behavior_packs.json", [{ pack_id: "b6a1a1a0-0000-4000-8000-000000000001", version: [1, 0, 0] }]);
-
-    importedFolders = entries.filter((e) => e.type === "folder");
-    importedFiles = entries.filter((e) => e.type === "file");
-    expandedFolders = new Set(["Sample Behavior Pack", "Sample Resource Pack"]);
-
-    window.editorStorage?.saveEntries(entries).catch((err) => console.warn("Could not persist sample project", err));
-    window.editorStorage?.setSeeded(true).catch(() => {});
-    window.editorStorage?.setExpandedFolders(Array.from(expandedFolders)).catch(() => {});
-
-    renderFilesList();
-    rebuildJsonSchemaRegistrations();
-  }
-
+  
   function openFilesPanel() {
     const panel   = document.getElementById("files-panel");
     const overlay = document.getElementById("files-overlay");

@@ -12,9 +12,10 @@
 
 window.editorStorage = (function () {
   const DB_NAME = "debugCodeEditorDB";
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
   const ENTRIES_STORE = "entries";
   const META_STORE = "meta";
+  const PACKAGES_STORE = "packages";
 
   let dbPromise = null;
 
@@ -38,6 +39,9 @@ window.editorStorage = (function () {
         }
         if (!db.objectStoreNames.contains(META_STORE)) {
           db.createObjectStore(META_STORE, { keyPath: "key" });
+        }
+        if (!db.objectStoreNames.contains(PACKAGES_STORE)) {
+          db.createObjectStore(PACKAGES_STORE, { keyPath: "id" });
         }
 
         // Migrating up from V1 (a flat "files" store keyed by "name", no
@@ -238,6 +242,62 @@ window.editorStorage = (function () {
     });
   }
 
+  // ── Downloaded packages (server.d.ts, server-ui.d.ts, schemas) ──────────
+  // One record per package id: { id, current, previous }. Installing moves
+  // the old "current" into "previous" so it can be reverted.
+  function getPackage(id) {
+    return openDatabase().then((db) => {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(PACKAGES_STORE, "readonly");
+        const request = tx.objectStore(PACKAGES_STORE).get(id);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+    });
+  }
+
+  function installPackage(id, data) {
+    return openDatabase().then((db) => {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(PACKAGES_STORE, "readwrite");
+        const store = tx.objectStore(PACKAGES_STORE);
+        const request = store.get(id);
+        let record = null;
+        request.onsuccess = () => {
+          record = request.result || { id: id, current: null, previous: null };
+          if (record.current) record.previous = record.current;
+          record.current = data;
+          store.put(record);
+        };
+        tx.oncomplete = () => resolve(record);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    });
+  }
+
+  function revertPackage(id) {
+    return openDatabase().then((db) => {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(PACKAGES_STORE, "readwrite");
+        const store = tx.objectStore(PACKAGES_STORE);
+        const request = store.get(id);
+        let record = null;
+        request.onsuccess = () => {
+          record = request.result;
+          if (!record || !record.previous) { record = null; return; }
+          const swap = record.current;
+          record.current = record.previous;
+          record.previous = swap;
+          store.put(record);
+        };
+        tx.oncomplete = () => resolve(record);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    });
+  }
+
   return {
     init: init,
     getAllEntries: getAllEntries,
@@ -254,6 +314,9 @@ window.editorStorage = (function () {
     getProjectRoot: getProjectRoot,
     setProjectRoot: setProjectRoot,
     getDefaultManifests: getDefaultManifests,
-    setDefaultManifests: setDefaultManifests
+    setDefaultManifests: setDefaultManifests,
+    getPackage: getPackage,
+    installPackage: installPackage,
+    revertPackage: revertPackage
   };
 })();

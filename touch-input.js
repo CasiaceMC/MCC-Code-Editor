@@ -1,4 +1,3 @@
-
 /*
  * Owns everything about touch-specific interaction with the Monaco editor
  * surface that isn't built into Monaco itself: the double-tap context menu
@@ -34,14 +33,6 @@ window.touchInput = (function () {
   const FOLD_TAP_COOLDOWN_MS = 350;
   let lastFoldTapTime = 0;
 
-  // Separate from the cooldown above (which only stops our own context
-  // menu from firing on top of a fold tap) — this stops the fold toggle
-  // itself from firing twice per tap. On touch devices a single physical
-  // tap can dispatch two "click" events in close succession (the real one
-  // plus a synthetic/duplicate one Monaco's own click handler also picks
-  // up), which visibly toggled the fold open-then-closed-then-open again.
-  // Registered on the capture phase so it runs before Monaco's own
-  // listener and can swallow the second click outright.
   const FOLD_CLICK_DEBOUNCE_MS = 400;
   let lastFoldClickTime = 0;
 
@@ -156,13 +147,6 @@ window.touchInput = (function () {
     });
   }
 
-  // Every context-menu action binds on pointerdown with preventDefault,
-  // not click — a plain click on a button blurs whatever was previously
-  // focused (Monaco's hidden input) before the click fires, which is what
-  // was dismissing the on-screen keyboard (and with it, the keyboard-
-  // docked toolbar) after Select Bracket/Select All/Copy/Cut. Keeping the
-  // default from ever firing, then explicitly refocusing the editor after
-  // running the action, keeps the keyboard up through all of them.
   function bindContextMenuActions() {
     const copyBtn = document.getElementById("ctx-copy");
     copyBtn?.addEventListener("pointerdown", (e) => {
@@ -246,24 +230,22 @@ window.touchInput = (function () {
   const LONG_PRESS_SELECT_MS = 450;
   const TOUCH_MOVE_CANCEL_PX = 10;
 
-  const AUTOSCROLL_EDGE_RATIO = 0.6;
-  const AUTOSCROLL_COOLDOWN_MS = 90;
-  let lastAutoscrollTime = 0;
-
   let longPressSelectTimer = null;
   let longPressStartX = 0, longPressStartY = 0;
   let longPressStartedInEditor = false;
   let touchSelectionActive = false;
   let activeSelectionHandle = null; // "start" | "end" | null while a handle is being dragged
 
-   // ── Scroll lock while a handle/long-press drag is live ──────────────────
+  // ── Scroll lock while a handle/long-press drag is live ──────────────────
   let lockedScrollTop = null;
   let lockedScrollLeft = null;
   let allowScrollChange = false;
 
   let dragActive = false;
   let autoscrollRaf = null;
+  let autoscrollPointX = null;
   let autoscrollPointY = null;
+  let applyDragSelectionAt = () => {};
 
   const EDGE_ZONE_LINES = 2;
   const TOP_BAR_HEIGHT = 64;
@@ -272,39 +254,61 @@ window.touchInput = (function () {
     return dragActive;
   }
 
-  function autoscrollTick() {
+   function autoscrollTick() {
     autoscrollRaf = null;
-    if (!dragActive || !editorInstance || !monacoInstance || autoscrollPointY === null) return;
+    if (!dragActive || !editorInstance || !monacoInstance) return;
+
+    if (autoscrollPointY === null) {
+      autoscrollRaf = requestAnimationFrame(autoscrollTick);
+      return;
+    }
 
     const lineHeight = editorInstance.getOption(monacoInstance.editor.EditorOption.lineHeight);
-    const zone = lineHeight * EDGE_ZONE_LINES;
+    const zone = lineHeight * 1.5;
+    const maxStep = lineHeight * 0.25;
     const bottomEdge = window.keyboardToolbar?.getVisibleBottom?.() ?? window.innerHeight;
     const topEdge = TOP_BAR_HEIGHT;
+    const selectionY = autoscrollPointY - lineHeight;
 
     let delta = 0;
-    if (autoscrollPointY > bottomEdge - zone) {
-      const depth = Math.min(1, (autoscrollPointY - (bottomEdge - zone)) / zone);
-      delta = Math.max(1, depth * lineHeight);
-    } else if (autoscrollPointY < topEdge + zone) {
-      const depth = Math.min(1, ((topEdge + zone) - autoscrollPointY) / zone);
-      delta = -Math.max(1, depth * lineHeight);
+    if (selectionY > bottomEdge - zone) {
+      const model = editorInstance.getModel();
+      const lastPos = model && editorInstance.getScrolledVisiblePosition({
+        lineNumber: model.getLineCount(), column: 1
+      });
+      const lastLineBottom = lastPos ? TOP_BAR_HEIGHT + lastPos.top + lineHeight : Infinity;
+      if (lastLineBottom > bottomEdge) {
+        const depth = Math.min(1, (selectionY - (bottomEdge - zone)) / zone);
+        delta = Math.max(0.5, depth * maxStep);
+      }
+    } else if (selectionY < topEdge + zone) {
+      const depth = Math.min(1, ((topEdge + zone) - selectionY) / zone);
+      delta = -Math.max(0.5, depth * maxStep);
     }
 
     if (delta !== 0) {
       const before = editorInstance.getScrollTop();
       autoscrollDuringDrag(delta);
       if (editorInstance.getScrollTop() !== before) {
-        const pos = getEditorPositionFromPoint(autoscrollPointX, autoscrollPointY - lineHeight);
+        const pos = getEditorPositionFromPoint(autoscrollPointX, selectionY);
         if (pos) applyDragSelectionAt(pos);
       }
     }
 
     autoscrollRaf = requestAnimationFrame(autoscrollTick);
   }
+  function forceStopDrag() {
+    if (!dragActive) return;
+    stopAutoscroll();
+    unlockScrollAfterDrag();
+    hideMagnifyBubble();
+    activeSelectionHandle = null;
+  }
 
-  let autoscrollPointX = null;
-  let applyDragSelectionAt = () => {};
-
+  ["touchend", "touchcancel", "pointerup", "pointercancel"].forEach((type) => {
+    document.addEventListener(type, forceStopDrag, true);
+  });
+  window.addEventListener("blur", forceStopDrag);
   function startAutoscroll(applyFn) {
     dragActive = true;
     applyDragSelectionAt = applyFn;
@@ -358,6 +362,7 @@ window.touchInput = (function () {
       }
     });
   }
+
   // ── Magnification bubble ─────────────────────────────────────────────────
   function showMagnifyBubble(x, y, text) {
     const bubble = document.getElementById("magnify-bubble");
@@ -470,18 +475,7 @@ window.touchInput = (function () {
       let rafId = null;
       let lastAppliedKey = null;
 
-      const applyFrame = () => {
-        rafId = null;
-        if (!editorInstance || !monacoInstance) return;
-
-        const lineHeight = editorInstance.getOption(monacoInstance.editor.EditorOption.lineHeight);
-        const pos = getEditorPositionFromPoint(pendingX, pendingY - lineHeight);
-        if (!pos) return;
-
-        const key = pos.lineNumber + "," + pos.column;
-        if (key === lastAppliedKey) return;
-        lastAppliedKey = key;
-
+      const applyAt = (pos) => {
         const current = editorInstance.getSelection();
         if (!current) return;
 
@@ -501,27 +495,30 @@ window.touchInput = (function () {
           allowScrollChange = false;
         }
 
-        const visible = editorInstance.getScrolledVisiblePosition(pos);
-        if (visible) {
-          const editorHeight = editorInstance.getLayoutInfo().height;
-          const edge = lineHeight * AUTOSCROLL_EDGE_RATIO;
-          const now = Date.now();
-          if (now - lastAutoscrollTime > AUTOSCROLL_COOLDOWN_MS) {
-            if (visible.top < edge) {
-              autoscrollDuringDrag(-lineHeight);
-              lastAutoscrollTime = now;
-            } else if (visible.top > editorHeight - edge) {
-              autoscrollDuringDrag(lineHeight);
-              lastAutoscrollTime = now;
-            }
-          }
-        }
-
         updateSelectionHandles();
 
         const liveSelection = editorInstance.getSelection();
         const liveText = liveSelection ? editorInstance.getModel()?.getValueInRange(liveSelection) : "";
-        showMagnifyBubble(pendingX, pendingY - lineHeight, liveText || "");
+        const lh = editorInstance.getOption(monacoInstance.editor.EditorOption.lineHeight);
+        showMagnifyBubble(pendingX, pendingY - lh, liveText || "");
+      };
+
+      startAutoscroll(applyAt);
+      updateAutoscrollPoint(pendingX, pendingY);
+
+      const applyFrame = () => {
+        rafId = null;
+        if (!editorInstance || !monacoInstance) return;
+
+        const lineHeight = editorInstance.getOption(monacoInstance.editor.EditorOption.lineHeight);
+        const pos = getEditorPositionFromPoint(pendingX, pendingY - lineHeight);
+        if (!pos) return;
+
+        const key = pos.lineNumber + "," + pos.column;
+        if (key === lastAppliedKey) return;
+        lastAppliedKey = key;
+
+        applyAt(pos);
       };
 
       const scheduleFrame = () => {
@@ -532,6 +529,7 @@ window.touchInput = (function () {
         if (ev.pointerId !== e.pointerId) return;
         pendingX = ev.clientX;
         pendingY = ev.clientY;
+        updateAutoscrollPoint(pendingX, pendingY);
         scheduleFrame();
       };
 
@@ -541,6 +539,7 @@ window.touchInput = (function () {
         document.removeEventListener("pointerup", onUp);
         document.removeEventListener("pointercancel", onUp);
         if (rafId !== null) cancelAnimationFrame(rafId);
+        stopAutoscroll();
         activeSelectionHandle = null;
         unlockScrollAfterDrag();
         hideMagnifyBubble();
@@ -612,6 +611,25 @@ window.touchInput = (function () {
     let lastKey = null;
     lockScrollForDrag();
 
+    function applyAt(pos) {
+      editorInstance.setSelection(monacoInstance.Selection.fromPositions(anchorPos, pos));
+
+      if (lockedScrollTop !== null) {
+        allowScrollChange = true;
+        editorInstance.setScrollPosition({ scrollTop: lockedScrollTop, scrollLeft: lockedScrollLeft });
+        allowScrollChange = false;
+      }
+
+      updateSelectionHandles();
+
+      const liveSelection = editorInstance.getSelection();
+      const liveText = liveSelection ? editorInstance.getModel()?.getValueInRange(liveSelection) : "";
+      const lh = editorInstance.getOption(monacoInstance.editor.EditorOption.lineHeight);
+      showMagnifyBubble(pendingX, pendingY - lh, liveText || "");
+    }
+
+    startAutoscroll(applyAt);
+
     function applyFrame() {
       rafId = null;
       if (pendingX === null || !editorInstance || !monacoInstance) return;
@@ -624,35 +642,7 @@ window.touchInput = (function () {
       if (key === lastKey) return;
       lastKey = key;
 
-      editorInstance.setSelection(monacoInstance.Selection.fromPositions(anchorPos, pos));
-
-      if (lockedScrollTop !== null) {
-        allowScrollChange = true;
-        editorInstance.setScrollPosition({ scrollTop: lockedScrollTop, scrollLeft: lockedScrollLeft });
-        allowScrollChange = false;
-      }
-
-      const visible = editorInstance.getScrolledVisiblePosition(pos);
-      if (visible) {
-        const editorHeight = editorInstance.getLayoutInfo().height;
-        const edge = lineHeight * AUTOSCROLL_EDGE_RATIO;
-        const now = Date.now();
-        if (now - lastAutoscrollTime > AUTOSCROLL_COOLDOWN_MS) {
-          if (visible.top < edge) {
-            autoscrollDuringDrag(-lineHeight);
-            lastAutoscrollTime = now;
-          } else if (visible.top > editorHeight - edge) {
-            autoscrollDuringDrag(lineHeight);
-            lastAutoscrollTime = now;
-          }
-        }
-      }
-
-      updateSelectionHandles();
-
-      const liveSelection = editorInstance.getSelection();
-      const liveText = liveSelection ? editorInstance.getModel()?.getValueInRange(liveSelection) : "";
-      showMagnifyBubble(pendingX, pendingY - lineHeight, liveText || "");
+      applyAt(pos);
     }
 
     function scheduleFrame() {
@@ -671,6 +661,7 @@ window.touchInput = (function () {
       if (!touch) return;
       pendingX = touch.clientX;
       pendingY = touch.clientY;
+      updateAutoscrollPoint(pendingX, pendingY);
       e.preventDefault();
       scheduleFrame();
     }
@@ -682,6 +673,7 @@ window.touchInput = (function () {
       document.removeEventListener("touchend", onEnd);
       document.removeEventListener("touchcancel", onEnd);
       if (rafId !== null) cancelAnimationFrame(rafId);
+      stopAutoscroll();
       unlockScrollAfterDrag();
       hideMagnifyBubble();
       e.preventDefault();
@@ -735,6 +727,7 @@ window.touchInput = (function () {
     init,
     hideSelectionHandles,
     onScrollChange,
-    onSelectionChange
+    onSelectionChange,
+    isDragging
   };
 })();

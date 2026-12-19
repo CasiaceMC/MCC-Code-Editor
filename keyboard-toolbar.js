@@ -31,7 +31,7 @@ window.keyboardToolbar = (function () {
     redoBtn.disabled = !model.canRedo?.();
   }
 
-   function positionKeyboardToolbar() {
+       function positionKeyboardToolbar() {
     if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
     if (window.touchInput?.isDragging?.()) return;
 
@@ -39,23 +39,40 @@ window.keyboardToolbar = (function () {
     if (!bar || !window.visualViewport) return;
 
     const vv = window.visualViewport;
-    const keyboardHeight = window.innerHeight - vv.height - vv.offsetTop;
+
+    if (window.__kbBaseWidth !== window.innerWidth || !window.__kbBaseHeight) {
+      window.__kbBaseWidth = window.innerWidth;
+      window.__kbBaseHeight = window.innerHeight;
+    }
+    window.__kbBaseHeight = Math.max(window.__kbBaseHeight, window.innerHeight);
+
+    const layoutShrink = Math.max(0, window.__kbBaseHeight - window.innerHeight);
+    const visualShrink = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    const keyboardHeight = layoutShrink + visualShrink;
 
     if (keyboardHeight > KEYBOARD_HEIGHT_THRESHOLD) {
       bar.style.left   = vv.offsetLeft + "px";
       bar.style.width  = vv.width + "px";
-      bar.style.bottom = (Math.floor(keyboardHeight) - 1) + "px";
+      bar.style.bottom = Math.max(0, Math.floor(visualShrink) - 1) + "px";
       bar.style.top    = "auto";
       bar.classList.add("visible");
 
       const barHeight = bar.getBoundingClientRect().height || 48;
-      editorInstance?.updateOptions({ padding: { bottom: Math.round(keyboardHeight + barHeight) } });
+      editorInstance?.updateOptions({ padding: { bottom: Math.round(visualShrink + barHeight) } });
     } else {
       bar.classList.remove("visible");
       editorInstance?.updateOptions({ padding: { bottom: 24 } });
     }
-
     if (editorInstance) editorInstance.layout();
+       }
+
+  function getVisibleBottom() {
+    const bar = document.getElementById("keyboard-toolbar");
+    if (bar && bar.classList.contains("visible")) {
+      return bar.getBoundingClientRect().top;
+    }
+    const vv = window.visualViewport;
+    return vv ? vv.offsetTop + vv.height : window.innerHeight;
   }
 
   function getVisibleBottom() {
@@ -346,10 +363,12 @@ window.keyboardToolbar = (function () {
     });
   }
 
-    // ── Public API ───────────────────────────────────────────────────────────
-  function init(monaco, editor) {
+      // ── Public API ───────────────────────────────────────────────────────────
+    function init(monaco, editor) {
     monacoInstance = monaco;
     editorInstance = editor;
+    window.__kbBaseWidth = window.innerWidth;
+    window.__kbBaseHeight = window.innerHeight;
     bindKeyboardToolbar();
     updateUndoRedo();
 

@@ -266,9 +266,9 @@
     });
   }
 
-  var MINECRAFT_TYPE_DEFS = [
-    { url: "assets/languages/javascript/server.d.ts",    moduleName: "@minecraft/server",    libPath: "file:///node_modules/@minecraft/server/index.d.ts" },
-    { url: "assets/languages/javascript/server-ui.d.ts", moduleName: "@minecraft/server-ui", libPath: "file:///node_modules/@minecraft/server-ui/index.d.ts" }
+    var MINECRAFT_TYPE_DEFS = [
+    { id: "server",    moduleName: "@minecraft/server",    libPath: "file:///node_modules/@minecraft/server/index.d.ts" },
+    { id: "server-ui", moduleName: "@minecraft/server-ui", libPath: "file:///node_modules/@minecraft/server-ui/index.d.ts" }
   ];
 
   // ── @minecraft/server.d.ts patch ────────────────────────────────────────
@@ -308,31 +308,49 @@
     "@minecraft/server": patchServerTypeDefs
   };
 
+   var minecraftLibDisposables = {};
+
   function loadMinecraftTypeDefinitions(monacoInstance) {
-    if (window.__minecraftTypesLoaded) return;
-    window.__minecraftTypesLoaded = true;
+    if (!window.editorStorage) return;
+
+    if (!window.__mccTypesListenerBound) {
+      window.__mccTypesListenerBound = true;
+      document.addEventListener("mcc-packages-changed", function (e) {
+        var id = e.detail && e.detail.id;
+        if (id === "server" || id === "server-ui") loadMinecraftTypeDefinitions(monacoInstance);
+      });
+    }
 
     MINECRAFT_TYPE_DEFS.forEach(function (def) {
-      fetch(def.url)
-        .then(function (response) {
-          if (!response.ok) throw new Error("HTTP " + response.status + " for " + def.url);
-          return response.text();
-        })
-        .then(function (typeText) {
-          var patch = TYPE_DEF_PATCHES[def.moduleName];
-          var patchedText = patch ? patch(typeText) : typeText;
-          var wrapped =
-            'declare module "' + def.moduleName + '" {\n' +
-            patchedText +
-            '\n}\n';
+      window.editorStorage.getPackage(def.id).then(function (record) {
+        if (minecraftLibDisposables[def.id]) {
+          try { minecraftLibDisposables[def.id].dispose(); } catch (err) {}
+          minecraftLibDisposables[def.id] = null;
+        }
+
+        var current = record && record.current;
+        if (!current || !current.text) return;
+
+        var patch = TYPE_DEF_PATCHES[def.moduleName];
+        var patchedText = patch ? patch(current.text) : current.text;
+
+        if (patch && window.settingsPanel && window.settingsPanel.setPatchStatus) {
+          var alreadyFixed = /CustomCommandResult\s*\|\s*undefined/.test(current.text);
+          var ok = patchedText !== current.text || alreadyFixed;
+          window.settingsPanel.setPatchStatus(def.id, ok, "registerCommand return type text did not match");
+        }
+
+        var wrapped =
+          'declare module "' + def.moduleName + '" {\n' +
+          patchedText +
+          '\n}\n';
+        minecraftLibDisposables[def.id] =
           monacoInstance.languages.typescript.javascriptDefaults.addExtraLib(wrapped, def.libPath);
-        })
-        .catch(function (err) {
-          console.warn("Could not load Minecraft type defs from " + def.url, err);
-        });
+      }).catch(function (err) {
+        console.warn("Could not load installed Minecraft types for " + def.id, err);
+      });
     });
   }
-
   // ── Project files as a virtual filesystem (real relative-import
   //    resolution) ─────────────────────────────────────────────────────
   // Monaco's JS/TS language service can only resolve a relative import

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
   <title>Minecraft Code Editor (Beta V2.3)</title>
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="main.css?v=20260829" />
@@ -181,8 +181,11 @@
       <div id="files-list">
         <div id="files-empty-state">
           <div id="files-empty-icon">&lt;/&gt;</div>
-          <div id="files-empty-text">No File</div>
+                    <div id="files-empty-text">No File</div>
         </div>
+      </div>
+      <div id="files-panel-footer">
+        <button class="toolbar-btn-wide" id="btn-settings" title="Settings">Settings<span id="settings-dot"></span></button>
       </div>
     </div>
   </div>
@@ -262,6 +265,74 @@
     </div>
   </div>
 
+    <!-- Settings panel -->
+  <div id="settings-panel">
+    <div id="settings-panel-header">
+      <span id="settings-panel-title">Settings</span>
+      <button class="toolbar-btn-wide" id="btn-settings-close" title="Close">Close</button>
+    </div>
+    <div id="settings-body">
+      <div class="settings-section-title">Minecraft API</div>
+      <div class="settings-warning" id="settings-warning"></div>
+
+      <div class="settings-row" id="row-server">
+        <div class="settings-row-main">
+          <div class="settings-row-name">@minecraft/server</div>
+          <div class="settings-row-meta">
+            <span class="settings-row-version" id="ver-server">No Install API</span>
+            <span class="settings-new" id="new-server">New</span>
+            <a class="settings-link" id="link-server" href="#" target="_blank" rel="noopener">Check it out</a>
+          </div>
+          <div class="settings-row-note" id="note-server"></div>
+        </div>
+        <div class="settings-row-actions">
+          <button class="settings-btn" id="btn-revert-server">Revert</button>
+          <button class="settings-btn primary" id="btn-update-server">Update</button>
+        </div>
+      </div>
+
+      <div class="settings-row" id="row-server-ui">
+        <div class="settings-row-main">
+          <div class="settings-row-name">@minecraft/server-ui</div>
+          <div class="settings-row-meta">
+            <span class="settings-row-version" id="ver-server-ui">No Install API</span>
+            <span class="settings-new" id="new-server-ui">New</span>
+            <a class="settings-link" id="link-server-ui" href="#" target="_blank" rel="noopener">Check it out</a>
+          </div>
+          <div class="settings-row-note" id="note-server-ui"></div>
+        </div>
+        <div class="settings-row-actions">
+          <button class="settings-btn" id="btn-revert-server-ui">Revert</button>
+          <button class="settings-btn primary" id="btn-update-server-ui">Update</button>
+        </div>
+      </div>
+
+      <div class="settings-section-title">Schemas</div>
+
+      <div class="settings-row" id="row-schemas">
+        <div class="settings-row-main">
+          <div class="settings-row-name">Blockception schemas</div>
+          <div class="settings-row-meta">
+            <span class="settings-row-version" id="ver-schemas">No Install API</span>
+            <span class="settings-new" id="new-schemas">New</span>
+            <a class="settings-link" id="link-schemas" href="#" target="_blank" rel="noopener">Check it out</a>
+          </div>
+          <div class="settings-row-note" id="note-schemas"></div>
+        </div>
+        <div class="settings-row-actions">
+          <button class="settings-btn" id="btn-revert-schemas">Revert</button>
+          <button class="settings-btn primary" id="btn-update-schemas">Update</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="settings-monaco-notice">
+      <span id="monaco-notice-text"></span>
+      <span class="settings-new visible" id="monaco-notice-new">New</span>
+      <a class="settings-link visible" id="monaco-notice-link" href="#" target="_blank" rel="noopener">Check it out</a>
+    </div>
+  </div>
+  
   <!-- Shown over the editor whenever no file is currently loaded -->
   <div id="no-file-state">
     <div id="no-file-icon">&lt;/&gt;</div>
@@ -295,7 +366,8 @@
   <script src="editor-overlays.js?v=20260829"></script>
   <script src="touch-input.js?v=20260829"></script>
   <script src="keyboard-toolbar.js?v=20260829"></script>
-  <script src="files-panel.js?v=20260829"></script>
+  <script src="files-panel.js?v=20260829"></script> 
+  <script src="settings-panel.js?v=20260829"></script>
 
   <script src="main.js?v=20260829"></script>
 

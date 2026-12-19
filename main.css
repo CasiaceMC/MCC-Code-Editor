@@ -1,4 +1,3 @@
-
 html,
 body {
   margin: 0;
@@ -1987,4 +1986,250 @@ body {
 
 .kb-menu-warn.visible {
   display: inline;
+}
+
+/* ── Files panel footer ──────────────────────────────────── */
+#files-panel-footer {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border-top: 1px solid #2A2D35;
+  box-sizing: border-box;
+}
+
+#btn-settings {
+  position: relative;
+}
+
+#settings-dot {
+  display: none;
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #FF5555;
+}
+
+#settings-dot.visible {
+  display: block;
+}
+
+/* ── Settings panel ──────────────────────────────────────── */
+#settings-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 13200;
+  display: none;
+  flex-direction: column;
+  background-color: #14161AF2;
+  box-sizing: border-box;
+}
+
+#settings-panel.visible {
+  display: flex;
+}
+
+#settings-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid #2A2D35;
+  flex-shrink: 0;
+}
+
+#settings-panel-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #E8E3D8;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+}
+
+#settings-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 0 12px 0;
+}
+
+.settings-section-title {
+  padding: 14px 14px 6px 14px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6B7280;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+}
+
+.settings-warning {
+  display: none;
+  margin: 8px 14px 4px 14px;
+  padding: 8px 10px;
+  border: 1px solid #FF5555;
+  border-radius: 2px;
+  color: #FF5555;
+  font-size: 11px;
+  line-height: 1.5;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+}
+
+.settings-warning.visible {
+  display: block;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #1F2229;
+}
+
+.settings-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-row-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #D2D4E2;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-row-version {
+  font-size: 11px;
+  color: #B2B8CE;
+  font-family: 'Courier New', monospace;
+}
+
+.settings-row-version.no-install {
+  color: #FF5555;
+  font-weight: 700;
+}
+
+.settings-row-note {
+  display: none;
+  font-size: 10.5px;
+  color: #FF5555;
+  line-height: 1.4;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+}
+
+.settings-row-note.visible {
+  display: block;
+}
+
+.settings-new {
+  display: none;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #5FD68A;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+}
+
+.settings-new.visible {
+  display: inline;
+}
+
+.settings-link {
+  display: none;
+  font-size: 11px;
+  color: #5AA9FF;
+  text-decoration: none;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+}
+
+.settings-link.visible {
+  display: inline;
+}
+
+.settings-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.settings-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 12px;
+  border: none;
+  outline: none;
+  background: #23262E;
+  color: #D2D4E2;
+  font-size: 11px;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  border-radius: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, color 0.15s;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.settings-btn:hover {
+  background: #2A2D35;
+}
+
+.settings-btn:active {
+  background: #32363F;
+}
+
+.settings-btn.primary {
+  color: #9D80FF;
+}
+
+.settings-btn.primary:hover {
+  color: #B49BFF;
+}
+
+.settings-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+#settings-monaco-notice {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border-top: 1px solid #2A2D35;
+  box-sizing: border-box;
+}
+
+#settings-monaco-notice.visible {
+  display: flex;
+}
+
+#monaco-notice-text {
+  font-size: 11px;
+  color: #B2B8CE;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
 }
