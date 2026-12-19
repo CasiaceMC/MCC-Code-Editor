@@ -92,6 +92,27 @@
             documentation: "Scaffold a new behavior-pack entity file",
             range: range
           },
+                    {
+            label: "new-client-entity",
+            kind: monacoInstance.languages.CompletionItemKind.Snippet,
+            insertText: [
+              "{",
+              "\t\"format_version\": \"1.10.0\",",
+              "\t\"minecraft:client_entity\": {",
+              "\t\t\"description\": {",
+              "\t\t\t\"identifier\": \"${1:namespace}:${2:entity_name}\",",
+              "\t\t\t\"materials\": { \"default\": \"entity_alphatest\" },",
+              "\t\t\t\"textures\": { \"default\": \"textures/entity/${2:entity_name}\" },",
+              "\t\t\t\"geometry\": { \"default\": \"geometry.${2:entity_name}\" },",
+              "\t\t\t\"render_controllers\": [\"controller.render.default\"]",
+              "\t\t}",
+              "\t}",
+              "}"
+            ].join("\n"),
+            insertTextRules: monacoInstance.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+            documentation: "Scaffold a new resource-pack client entity file",
+            range: range
+          },
           {
             label: "new-item",
             kind: monacoInstance.languages.CompletionItemKind.Snippet,
@@ -142,7 +163,7 @@
           }
         ];
 
-        return { suggestions: suggestions };
+                var ctx = null;         try {           var filePath = decodeURIComponent(model.uri.path.replace(/^\//, ""));           ctx = window.filesPanel && window.filesPanel.getFileContext && window.filesPanel.getFileContext(filePath);         } catch (err) {}          var rules = {           "new-manifest":      function (c) { return c.name === "manifest.json"; },           "new-entity":        function (c) { return c.folderName === "entities"; },           "new-client-entity": function (c) { return c.folderName === "entity"; },           "new-item":          function (c) { return c.folderName === "items" && c.packType === "behavior"; },           "new-block":         function (c) { return c.folderName === "blocks" && c.packType === "behavior"; }         };          suggestions = suggestions.filter(function (s) {           var rule = rules[s.label];           return !rule || (!!ctx && rule(ctx));         });          return { suggestions: suggestions };
       }
     });
   }

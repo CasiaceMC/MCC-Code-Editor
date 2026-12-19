@@ -86,7 +86,7 @@
       // only ever match a comment that opens and closes on the same line,
       // so anything spanning multiple lines fell through to Monaco's own
       // (unpatched, plain "comment") continuation state and lost its color.
-      var blockCommentStartRule = [ /\/\*/, "comment.mineral", "@mineralComment" ];
+            var docCommentStartRule = [ /\/\*\*(?!\/)/, "comment.mineral", "@mineralDocComment" ];       var blockCommentStartRule = [ /\/\*/, "comment.mineral", "@mineralComment" ];
       // Plain quotes never contain interpolation, so a flat regex is fine.
       var stringRule         = [ /"([^"\\]|\\.)*"|'([^'\\]|\\.)*'/, "string.mineral" ];
       // Backtick strings push into their own state so `${...}` can be
@@ -110,7 +110,7 @@
       var variableRule       = [ /\b[a-z_$][\w$]*\b/, "variable.mineral" ];
 
       var customRules = [
-        bracketRule, lineCommentRule, blockCommentStartRule, templateStartRule, stringRule, numberRule,
+                bracketRule, lineCommentRule, docCommentStartRule, blockCommentStartRule, templateStartRule, stringRule, numberRule,
         eventRule, moduleKeywordRule, bindingRule, definitionRule, controlKeywordRule,
         selfRefRule, literalRule, constantRule, operatorRule, namespaceRule,
         functionCallRule, propertyAccessRule, classNameRule, variableRule
@@ -129,6 +129,47 @@
         [ /[\/*]/, "comment.mineral" ]
       ];
 
+            // JSDoc comments (/** ... */, never the empty /**/): the delimiters and
+      // prose keep the normal comment color, while @tags, {types} and the
+      // parameter name after them get their own colors.
+      mod.language.tokenizer.mineralDocComment = [
+        [ /\*\//, "comment.mineral", "@pop" ],
+        [ /@(?:param|arg|argument|property|prop|typedef|callback)\b/, "doc.tag.mineral", "@mineralDocParamHead" ],
+        [ /@[A-Za-z]+/, "doc.tag.mineral" ],
+        [ /\{/, "doc.type.mineral", "@mineralDocType" ],
+        [ /[^@{*\/]+/, "comment.mineral" ],
+        [ /[@{*\/]/, "comment.mineral" ]
+      ];
+
+      mod.language.tokenizer.mineralDocParamHead = [
+        [ /[ \t]+/, "comment.mineral" ],
+        [ /\{/, { token: "doc.type.mineral", switchTo: "@mineralDocParamType" } ],
+        [ /\[?[A-Za-z_$][\w$.]*\]?/, { token: "doc.name.mineral", next: "@pop" } ],
+        [ /./, { token: "@rematch", next: "@pop" } ]
+      ];
+
+      mod.language.tokenizer.mineralDocParamType = [
+        [ /\*\//, { token: "@rematch", next: "@pop" } ],
+        [ /\{/, "doc.type.mineral", "@mineralDocType" ],
+        [ /\}/, { token: "doc.type.mineral", switchTo: "@mineralDocName" } ],
+        [ /[^{}*]+/, "doc.type.mineral" ],
+        [ /\*/, "doc.type.mineral" ]
+      ];
+
+      mod.language.tokenizer.mineralDocName = [
+        [ /[ \t]+/, "comment.mineral" ],
+        [ /\[?[A-Za-z_$][\w$.]*\]?/, { token: "doc.name.mineral", next: "@pop" } ],
+        [ /./, { token: "@rematch", next: "@pop" } ]
+      ];
+
+      mod.language.tokenizer.mineralDocType = [
+        [ /\*\//, { token: "@rematch", next: "@pop" } ],
+        [ /\{/, "doc.type.mineral", "@mineralDocType" ],
+        [ /\}/, { token: "doc.type.mineral", next: "@pop" } ],
+        [ /[^{}*]+/, "doc.type.mineral" ],
+        [ /\*/, "doc.type.mineral" ]
+      ];
+      
       // Template literal body: plain text stays string.mineral, but a
       // ${ hands off to @mineralInterpolation so the expression inside is
       // tokenized as real code (via @root) instead of string text.
@@ -241,7 +282,8 @@
           };
         }
 
-        // Regular snippets
+                // Regular snippets  
+        if (isInsideBlockComment(model, position)) return { suggestions: [] };
         const word = model.getWordUntilPosition(position);
         const range = {
           startLineNumber: position.lineNumber,
@@ -415,7 +457,7 @@
       provideCompletionItems: function (model, position) {
         var line = model.getLineContent(position.lineNumber);
         var textBefore = line.substring(0, position.column - 1);
-        var match = textBefore.match(/from\s+["']([./][^"']*)$/) || textBefore.match(/import\(\s*["']([./][^"']*)$/);
+                var match = textBefore.match(/from\s+["']([./][^"']*)$/) || textBefore.match(/import\s*\(\s*["']([./][^"']*)$/) || textBefore.match(/import\s+["']([./][^"']*)$/);
         if (!match) return { suggestions: [] };
 
         var files = (window.filesPanel && window.filesPanel.getProjectFiles && window.filesPanel.getProjectFiles()) || [];
@@ -482,7 +524,288 @@
       }
     });
   }
+  // ── JSDoc support ────────────────────────────────────────────────────────
+  var JSDOC_TAGS = [
+    { tag: "param",      snippet: null, doc: "Documents a function parameter" },
+    { tag: "returns",    snippet: "@returns {${1:type}} ${2:description}", doc: "Documents the return value" },
+    { tag: "type",       snippet: "@type {${1:type}}", doc: "Declares the type of a variable or property" },
+    { tag: "typedef",    snippet: "@typedef {${1:type}} ${2:Name}", doc: "Defines a custom type" },
+    { tag: "property",   snippet: "@property {${1:type}} ${2:name} ${3:description}", doc: "Documents a property of an object" },
+    { tag: "throws",     snippet: "@throws {${1:type}} ${2:description}", doc: "Documents an error that can be thrown" },
+    { tag: "template",   snippet: "@template ${1:T}", doc: "Declares a generic type parameter" },
+    { tag: "callback",   snippet: "@callback ${1:Name}", doc: "Defines a callback type" },
+    { tag: "example",    snippet: "@example", doc: "Adds a usage example" },
+    { tag: "deprecated", snippet: "@deprecated ${1:reason}", doc: "Marks something as deprecated" },
+    { tag: "default",    snippet: "@default ${1:value}", doc: "Documents a default value" },
+    { tag: "see",        snippet: "@see ${1:reference}", doc: "Points to related information" },
+    { tag: "async",      snippet: "@async", doc: "Marks an async function" },
+    { tag: "private",    snippet: "@private", doc: "Marks as private" },
+    { tag: "readonly",   snippet: "@readonly", doc: "Marks as read-only" }
+  ];
 
+  var JSDOC_BUILTIN_TYPES = [
+    "string", "number", "boolean", "object", "any", "unknown", "void", "null",
+    "undefined", "bigint", "symbol", "Function", "Object", "Array", "Promise",
+    "Map", "Set", "Date", "RegExp", "Error"
+  ];
+
+  var JSDOC_COMPOUND_TYPES = [
+    "string[]", "number[]", "boolean[]", "object[]", "Array<string>", "Array<number>",
+    "Promise<void>", "Record<string, any>", "Map<string, any>", "Set<string>"
+  ];
+
+  var mcTypeNamesCache = {};
+
+  function isInsideBlockComment(model, position) {
+    var before = model.getValueInRange({
+      startLineNumber: 1, startColumn: 1,
+      endLineNumber: position.lineNumber, endColumn: position.column
+    });
+    return before.lastIndexOf("/*") > before.lastIndexOf("*/");
+  }
+
+  function getDocCommentContext(model, position) {
+    var offset = model.getOffsetAt(position);
+    var before = model.getValue().slice(0, offset);
+    var open = before.lastIndexOf("/**");
+    if (open === -1 || before.lastIndexOf("*/") > open) return null;
+    return { openOffset: open, offset: offset };
+  }
+
+  function getParamNamesBelow(model, ctx) {
+    var result = { all: [], documented: {} };
+    var text = model.getValue();
+    var closeIdx = text.indexOf("*/", ctx.offset);
+    if (closeIdx === -1) return result;
+
+    var comment = text.slice(ctx.openOffset, closeIdx);
+    var re = /@param\s+(?:\{[^}]*\}\s+)?\[?([A-Za-z_$][\w$.]*)/g;
+    var m;
+    while ((m = re.exec(comment))) result.documented[m[1]] = true;
+
+    var after = text.slice(closeIdx + 2, closeIdx + 602);
+    var start = after.indexOf("(");
+    if (start === -1 || /[;{}]/.test(after.slice(0, start))) return result;
+
+    var depth = 0, cur = "", parts = [];
+    for (var i = start + 1; i < after.length; i++) {
+      var ch = after.charAt(i);
+      if (ch === "(" || ch === "[" || ch === "{") depth++;
+      else if (ch === "]" || ch === "}") depth--;
+      else if (ch === ")") {
+        if (depth === 0) { parts.push(cur); break; }
+        depth--;
+      }
+      if (ch === "," && depth === 0) { parts.push(cur); cur = ""; continue; }
+      cur += ch;
+    }
+    parts.forEach(function (p) {
+      var mm = /^\s*(?:\.\.\.)?([A-Za-z_$][\w$]*)/.exec(p);
+      if (mm) result.all.push(mm[1]);
+    });
+    return result;
+  }
+
+  function getImportedNames(model) {
+    var names = {};
+    var re = /import\s*\{([^}]*)\}\s*from\s*["']@minecraft\/server(?:-ui)?["']/g;
+    var m;
+    var text = model.getValue();
+    while ((m = re.exec(text))) {
+      m[1].split(",").forEach(function (s) {
+        var n = s.trim().split(/\s+as\s+/).pop();
+        if (n) names[n] = true;
+      });
+    }
+    return names;
+  }
+
+  function getMinecraftTypeNames() {
+    var out = [];
+    ["server", "server-ui"].forEach(function (id) {
+      var cur = window.settingsPanel && window.settingsPanel.getInstalledCurrent && window.settingsPanel.getInstalledCurrent(id);
+      if (!cur || !cur.text) return;
+      var key = id + "@" + cur.version;
+      if (!mcTypeNamesCache[key]) {
+        var names = [];
+        var re = /export\s+(?:declare\s+)?(?:abstract\s+)?(?:class|interface|enum|type)\s+([A-Za-z_$][\w$]*)/g;
+        var m;
+        while ((m = re.exec(cur.text))) names.push(m[1]);
+        mcTypeNamesCache[key] = names;
+      }
+      mcTypeNamesCache[key].forEach(function (n) {
+        out.push({ name: n, module: id === "server" ? "@minecraft/server" : "@minecraft/server-ui" });
+      });
+    });
+    return out;
+  }
+
+  function buildTypeSuggestions(monacoInstance, model, range) {
+    var K = monacoInstance.languages.CompletionItemKind;
+    var out = [];
+    JSDOC_BUILTIN_TYPES.forEach(function (t) {
+      out.push({ label: t, kind: K.Keyword, insertText: t, sortText: "0" + t, range: range });
+    });
+    JSDOC_COMPOUND_TYPES.forEach(function (t) {
+      out.push({ label: t, kind: K.Keyword, insertText: t, sortText: "1" + t, range: range });
+    });
+    var imported = getImportedNames(model);
+    getMinecraftTypeNames().forEach(function (e) {
+      var isImported = !!imported[e.name];
+      out.push({
+        label: e.name,
+        kind: K.Class,
+        insertText: isImported ? e.name : 'import("' + e.module + '").' + e.name,
+        detail: isImported ? e.module : 'adds import("' + e.module + '")',
+        filterText: e.name,
+        sortText: (isImported ? "0" : "2") + e.name,
+        range: range
+      });
+    });
+    return out;
+  }
+
+  function registerJsDocCompletion(monacoInstance) {
+    if (window.__jsDocCompletionRegistered) return;
+    window.__jsDocCompletionRegistered = true;
+    var K = monacoInstance.languages.CompletionItemKind;
+    var SNIPPET = monacoInstance.languages.CompletionItemInsertTextRule.InsertAsSnippet;
+
+    monacoInstance.languages.registerCompletionItemProvider("javascript", {
+      triggerCharacters: ["@", "{", " ", "|", "<", ","],
+      provideCompletionItems: function (model, position) {
+        var ctx = getDocCommentContext(model, position);
+        if (!ctx) return { suggestions: [] };
+
+        var lineNo = position.lineNumber;
+        var before = model.getLineContent(lineNo).slice(0, position.column - 1);
+
+        var typeMatch = /@(?:param|arg|argument|property|prop|typedef|type|returns?|throws?|yields?|this|extends|augments)\s+\{([^}]*)$/.exec(before);
+        if (typeMatch) {
+          var typeWord = /[\w$.]*$/.exec(typeMatch[1])[0];
+          return {
+            suggestions: buildTypeSuggestions(monacoInstance, model, {
+              startLineNumber: lineNo, endLineNumber: lineNo,
+              startColumn: position.column - typeWord.length, endColumn: position.column
+            })
+          };
+        }
+
+        var nameMatch = /@(?:param|arg|argument)\s+\{[^}]*\}\s+\[?([\w$.]*)$/.exec(before);
+        if (nameMatch) {
+          var info = getParamNamesBelow(model, ctx);
+          var nameRange = {
+            startLineNumber: lineNo, endLineNumber: lineNo,
+            startColumn: position.column - nameMatch[1].length, endColumn: position.column
+          };
+          return {
+            suggestions: info.all.map(function (name, i) {
+              var done = !!info.documented[name];
+              return {
+                label: name,
+                kind: K.Variable,
+                insertText: name,
+                detail: done ? "already documented" : "parameter",
+                sortText: (done ? "1" : "0") + i,
+                range: nameRange
+              };
+            })
+          };
+        }
+
+        var tagMatch = /(?:^|\s)@([A-Za-z]*)$/.exec(before);
+        if (tagMatch) {
+          var tagRange = {
+            startLineNumber: lineNo, endLineNumber: lineNo,
+            startColumn: position.column - tagMatch[1].length - 1, endColumn: position.column
+          };
+          var pinfo = getParamNamesBelow(model, ctx);
+          var nextName = "name";
+          for (var i = 0; i < pinfo.all.length; i++) {
+            if (!pinfo.documented[pinfo.all[i]]) { nextName = pinfo.all[i]; break; }
+          }
+          return {
+            suggestions: JSDOC_TAGS.map(function (t, idx) {
+              var snippet = t.tag === "param"
+                ? "@param {${1:type}} ${2:" + nextName + "} ${3:description}"
+                : t.snippet;
+              return {
+                label: "@" + t.tag,
+                kind: K.Snippet,
+                insertText: snippet,
+                insertTextRules: SNIPPET,
+                documentation: t.doc,
+                filterText: "@" + t.tag,
+                sortText: "0" + (idx < 10 ? "0" : "") + idx,
+                range: tagRange
+              };
+            })
+          };
+        }
+
+        return { suggestions: [] };
+      }
+    });
+  }
+
+  function bindJsDocEnterHandling(editorInstance) {
+    if (window.__jsDocEnterBound || !editorInstance) return;
+    window.__jsDocEnterBound = true;
+
+    editorInstance.onDidType(function (typed) {
+      if (typed !== "\n") return;
+      var model = editorInstance.getModel();
+      if (!model || model.getLanguageId() !== "javascript") return;
+      var pos = editorInstance.getPosition();
+      if (!pos || pos.lineNumber < 2) return;
+
+      var lineNo = pos.lineNumber;
+      var prevLine = model.getLineContent(lineNo - 1);
+      var curLine = model.getLineContent(lineNo);
+      var curTrim = curLine.trim();       if (curTrim !== "" && curTrim !== "*") return;
+
+      var eol = model.getEOL();
+      var replaceRange = {
+        startLineNumber: lineNo, startColumn: 1,
+        endLineNumber: lineNo, endColumn: model.getLineMaxColumn(lineNo)
+      };
+      var text = null;
+      var col = 1;
+
+      var opener = /^(\s*)\/\*\*?\s*$/.exec(prevLine);
+      if (opener) {
+        var lastLine = model.getLineCount();
+        var rest = model.getValueInRange({
+          startLineNumber: lineNo, startColumn: 1,
+          endLineNumber: lastLine, endColumn: model.getLineMaxColumn(lastLine)
+        });
+        var nextClose = rest.indexOf("*/");
+        var nextOpen = rest.indexOf("/*");
+        var alreadyClosed = nextClose !== -1 && (nextOpen === -1 || nextClose < nextOpen);
+        if (!alreadyClosed) {
+          text = opener[1] + " * " + eol + opener[1] + " */";
+          col = opener[1].length + 4;
+        }
+      }
+
+            if (text === null && curTrim === "") {
+        var cont = /^(\s*)(\/\*\*?|\*)(?!\/)/.exec(prevLine);
+        var prevEnd = { lineNumber: lineNo - 1, column: model.getLineMaxColumn(lineNo - 1) };
+        if (cont && isInsideBlockComment(model, prevEnd)) {
+          var prefix = cont[2] === "*" ? cont[1] + "* " : cont[1] + " * ";
+          text = prefix;
+          col = prefix.length + 1;
+        }
+      }
+
+      if (text === null) return;
+
+      editorInstance.pushUndoStop();
+      editorInstance.executeEdits("jsdoc-enter", [{ range: replaceRange, text: text }]);
+      editorInstance.setPosition({ lineNumber: lineNo, column: col });
+      editorInstance.pushUndoStop();
+    });
+  }
   function fixCommentAutoClosing(monacoInstance) {
     try {
       // Monaco's default JS/TS language configuration includes a
@@ -534,7 +857,9 @@
     loadMinecraftTypeDefinitions(monacoInstance);
     patchJavaScriptTokenizer(monacoInstance);
     fixCommentAutoClosing(monacoInstance);
-    registerImportPathCompletion(monacoInstance);
+        registerImportPathCompletion(monacoInstance);
+    registerJsDocCompletion(monacoInstance);
+    bindJsDocEnterHandling(editorInstance);
 
     if (!window.__jsHelperSnippetsRegistered) {
       registerCustomSnippets(monacoInstance);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'casiacemc-app-v5';
+const CACHE_NAME = 'casiacemc-app-v8';
 
 const FILES_TO_CACHE = [
   './',

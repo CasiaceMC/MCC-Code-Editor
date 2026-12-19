@@ -161,7 +161,7 @@
         <span id="files-panel-title">Files</span>
         <div id="files-panel-header-actions">
           <button class="toolbar-btn" id="btn-select-more" title="More" style="display:none;">&#8942;</button>
-          <button class="toolbar-btn" id="btn-test-export" title="Export Test World (.mcworld)">&#9654;</button>
+          
           <button class="toolbar-btn" id="btn-panel-more" title="More options">&#8942;</button>
         </div>
       </div>
@@ -184,7 +184,11 @@
                     <div id="files-empty-text">No File</div>
         </div>
       </div>
-      <div id="files-panel-footer">
+            <div id="files-panel-footer">
+        <button class="footer-btn" id="btn-settings" title="Settings">Settings<span id="settings-dot">Install APIs</span></button>
+        <div style="flex:1;"></div>
+        <button class="footer-btn" id="btn-test-export" title="Export Test World (.mcworld)">Export</button>
+            </div>
         <button class="toolbar-btn-wide" id="btn-settings" title="Settings">Settings<span id="settings-dot"></span></button>
       </div>
     </div>
@@ -194,7 +198,8 @@
   <div id="panel-more-scrim"></div>
   <div id="panel-more-menu">
     <div class="file-options-sep"></div>
-    <button class="file-options-item" id="pm-import">Import</button>
+        <button class="file-options-item" id="pm-import">Import Folder</button>  
+    <button class="file-options-item" id="pm-import-file">Import File</button>
     <button class="file-options-item" id="pm-paste" style="display:none;">Paste</button>
     <button class="file-options-item" id="pm-new-file">Create File</button>
     <button class="file-options-item" id="pm-new-folder">Create Folder</button>
@@ -226,6 +231,7 @@
     <div class="file-options-sep" id="fo-sep-new"></div>
     <button class="file-options-item" id="fo-new-file" style="display:none;">New File</button>
     <button class="file-options-item" id="fo-new-folder" style="display:none;">New Folder</button>
+        <button class="file-options-item" id="fo-import-folder" style="display:none;">Import Folder</button>   
     <button class="file-options-item" id="fo-import-file" style="display:none;">Import File</button>
     <button class="file-options-item" id="fo-set-default" style="display:none;">Set as Default</button>
     <div class="file-options-sep"></div>
@@ -234,9 +240,8 @@
     <button class="file-options-item" id="fo-paste" style="display:none;">Paste</button>
     <button class="file-options-item" id="fo-copy">Copy</button>
     <button class="file-options-item" id="fo-cut">Cut</button>
-    <button class="file-options-item" id="fo-download">Download</button>
-    <div class="file-options-sep"></div>
-    <button class="file-options-item" id="fo-select">Select</button>
+       <button class="file-options-item" id="fo-download">Download</button>
+    <button class="file-options-item" id="fo-copy-dir">Copy Directory</button>
     <div class="file-options-sep"></div>
     <button class="file-options-item" id="fo-rename">Rename</button>
   </div>

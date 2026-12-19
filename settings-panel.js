@@ -120,8 +120,12 @@ window.settingsPanel = (function () {
       linkEl.classList.remove("visible");
     }
 
+        const missingFiles = current && current.missing;
     if (state.patch[id]) {
       noteEl.textContent = "Patch not applied: " + state.patch[id];
+      noteEl.classList.add("visible");
+    } else if (missingFiles && missingFiles.length) {
+      noteEl.textContent = missingFiles.length + " schema file(s) not found: " + missingFiles.join(", ");
       noteEl.classList.add("visible");
     } else {
       noteEl.textContent = "";
@@ -130,7 +134,8 @@ window.settingsPanel = (function () {
 
     const busy = !!state.busy[id];
     updateBtn.textContent = busy ? "Updating..." : (current ? "Update" : "Install");
-    const canUpdate = online && !busy && !!remote && (!current || isNewAvailable(id));
+        const needsReinstall = id === "schemas" && !!current && current.mapVersion !== 2;    
+    const canUpdate = online && !busy && !!remote && (!current || isNewAvailable(id) || needsReinstall);
     updateBtn.disabled = !canUpdate;
 
     const canRevert = !busy && !!(record && record.previous);
@@ -267,7 +272,7 @@ window.settingsPanel = (function () {
     "resource/biomes/biomes.json": "resources/biomes.json",
     "resource/biomes_client.json": "resources/biomes_client.json",
     "resource/blocks.json": "resources/blocks.json",
-    "resource/entity/entities.json": "resources/entity.json",
+        "resource/entity/entity.json": "resources/entity.json",
     "resource/textures/flipbook_textures.json": "resources/flipbook_textures.json",
     "resource/fog/fog.json": "resources/fog.json",
     "resource/textures/item_texture.json": "resources/item_texture.json",
@@ -286,27 +291,58 @@ window.settingsPanel = (function () {
     "language/languages.json": "languages.json"
   };
 
-  function installSchemas() {
+   function installSchemas() {
     const remote = state.remote.schemas;
     const base = "https://cdn.jsdelivr.net/gh/" + SCHEMA_REPO + "@" + remote.sha;
+    const listUrl = "https://data.jsdelivr.com/v1/packages/gh/" + SCHEMA_REPO + "@" + remote.sha + "?structure=flat";
     const files = {};
+    const missing = [];
 
-    const jobs = Object.keys(SCHEMA_FILE_MAP).map((repoPath) =>
-      fetchText(base + "/" + repoPath)
-        .then((text) => { files[SCHEMA_FILE_MAP[repoPath]] = text; })
-        .catch((err) => console.warn("Schema not downloaded:", repoPath, err))
-    );
+    function baseOf(p) { return p.slice(p.lastIndexOf("/") + 1); }
 
-    return Promise.all(jobs).then(() => {
-      if (Object.keys(files).length < 15) throw new Error("Too few schema files downloaded");
-      return window.editorStorage.installPackage("schemas", {
-        sha: remote.sha,
-        date: remote.date,
-        files: files,
-        installedAt: Date.now()
+    return fetchJson(listUrl).catch(() => ({ files: [] })).then((listing) => {
+      const names = ((listing && listing.files) || []).map((f) => f.name);
+      const nameSet = new Set(names);
+      const haveListing = names.length > 0;
+
+      const jobs = Object.keys(SCHEMA_FILE_MAP).map((repoPath) => {
+        const localName = SCHEMA_FILE_MAP[repoPath];
+        let found = (!haveListing || nameSet.has("/" + repoPath)) ? "/" + repoPath : null;
+
+        if (!found) {
+          const top = "/" + repoPath.split("/")[0] + "/";
+          const wanted = [baseOf(repoPath), baseOf(localName)];
+          const candidates = names
+            .filter((n) => n.startsWith(top) && wanted.indexOf(baseOf(n)) !== -1)
+            .sort((a, b) => a.length - b.length);
+          found = candidates[0] || null;
+        }
+
+        if (!found) {
+          missing.push(localName);
+          return Promise.resolve();
+        }
+
+        return fetchText(base + found)
+          .then((text) => { files[localName] = text; })
+          .catch(() => { missing.push(localName); });
+      });
+
+      return Promise.all(jobs).then(() => {
+        if (Object.keys(files).length < 15) throw new Error("Too few schema files downloaded");
+        return window.editorStorage.installPackage("schemas", {
+          sha: remote.sha,
+          date: remote.date,
+          files: files,
+          missing: missing,
+          mapVersion: 2,
+          installedAt: Date.now()
+        });
       });
     });
-  }function runInstall(id) {
+   }
+   
+   function runInstall(id) {
     if (state.busy[id] || !isOnline() || !state.remote[id]) return;
     state.busy[id] = true;
     renderRow(id);

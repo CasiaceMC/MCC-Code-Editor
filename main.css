@@ -1508,7 +1508,7 @@ body {
 }
 
 .file-item.select-mode .file-select-dot {
-  display: block;
+  display: none;
 }
 
 .file-item.select-mode .file-options-btn {
@@ -1998,25 +1998,47 @@ body {
   box-sizing: border-box;
 }
 
-#btn-settings {
-  position: relative;
+.footer-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 18px;
+  border: none;
+  outline: none;
+  background: #23262E;
+  color: #6B7280;
+  font-size: 13px;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  border-radius: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, color 0.15s;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.footer-btn:hover {
+  background: #2A2D35;
+  color: #D2D4E2;
+}
+
+.footer-btn:active {
+  background: #32363F;
+  color: #D2D4E2;
 }
 
 #settings-dot {
   display: none;
-  position: absolute;
-  top: 3px;
-  right: 4px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #FF5555;
+  color: #FF5555;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 #settings-dot.visible {
-  display: block;
+  display: inline;
 }
-
 /* ── Settings panel ──────────────────────────────────────── */
 #settings-panel {
   position: fixed;

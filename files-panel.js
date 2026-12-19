@@ -65,6 +65,7 @@ window.filesPanel = (function () {
   const DEFAULT_PROJECT_NAME = "Project";
   let projectRootPath = null;
   let fileImportTarget = null; // folder path the per-folder "Import File" was opened for
+    let folderImportTarget = null;
 
   // Per-type default-manifest pointers — used to resolve which manifest to
   // export when 2+ manifest.json files resolve to the same pack type (see
@@ -219,7 +220,7 @@ window.filesPanel = (function () {
       return "resources/model_entity.json";
     }
 
-    const packType = getPackTypeFromManifest(findNearestManifest(filePath));
+        const packType = getPackTypeFromManifest(findNearestManifest(filePath));     if (name === "blocks.json" && packType === "resource") return "resources/blocks.json";
     if (packType && FOLDER_SCHEMA_MAP[packType][folderName]) {
       return FOLDER_SCHEMA_MAP[packType][folderName];
     }
@@ -359,7 +360,14 @@ window.filesPanel = (function () {
   function getProjectFiles() {
     return importedFiles.map((f) => ({ path: f.path, content: getFileLiveContent(f) }));
   }
-
+    function getFileContext(path) {
+    const parentDir = parentOf(path);
+    return {
+      name: baseName(path),
+      folderName: parentDir ? baseName(parentDir) : null,
+      packType: getPackTypeFromManifest(findNearestManifest(path))
+    };
+    }
   function syncLanguageHelperFiles() {
     window.languageHelpers?.javascript?.syncProjectFiles?.(getProjectFiles());
   }
@@ -1328,7 +1336,42 @@ window.filesPanel = (function () {
   // ── Copy / Cut / Paste (recursive for folders) ──────────────────────────
   function copyItem(path, type) { fileClipboard = { items: [{ path, type }], mode: "copy" }; updatePasteVisibility(); }
   function cutItem(path, type)  { fileClipboard = { items: [{ path, type }], mode: "cut" };  updatePasteVisibility(); }
+  function hasManifest(dirPath) {
+    return importedFiles.some((f) => f.path === joinPath(dirPath, "manifest.json"));
+  }
 
+  function getCopyDirectoryText(path, type) {
+    let packDir = null;
+    let dir = type === "folder" ? path : parentOf(path);
+    while (dir !== null) {
+      if (hasManifest(dir)) { packDir = dir; break; }
+      dir = parentOf(dir);
+    }
+    const base = packDir !== null ? packDir : projectRootPath;
+    let rel = path;
+    if (base && path === base) rel = "";
+    else if (base && path.startsWith(base + "/")) rel = path.slice(base.length + 1);
+    let text = "./" + rel;
+    if (type === "folder" && !text.endsWith("/")) text += "/";
+    return text;
+  }
+
+  function copyTextToClipboard(text) {
+    const fallback = () => {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (err) {}
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(fallback);
+    } else {
+      fallback();
+    }
+  }
   function getSelectedItemDescriptors() {
     return Array.from(selectedFiles).map((p) => ({
       path: p,
@@ -1534,11 +1577,9 @@ window.filesPanel = (function () {
     const title = document.getElementById("files-panel-title");
     if (title) title.textContent = selectMode ? (selectedFiles.size + " Selected") : "Files";
 
-    const moreBtn       = document.getElementById("btn-panel-more");
-    const testBtn       = document.getElementById("btn-test-export");
+        const moreBtn       = document.getElementById("btn-panel-more");
     const selectMoreBtn = document.getElementById("btn-select-more");
     if (moreBtn)       moreBtn.style.display       = selectMode ? "none" : "flex";
-    if (testBtn)       testBtn.style.display       = selectMode ? "none" : "flex";
     if (selectMoreBtn) selectMoreBtn.style.display = selectMode ? "flex" : "none";
   }
 
@@ -1590,111 +1631,37 @@ window.filesPanel = (function () {
     else openSelectModeMenu();
   }
 
-  // ── Drag to reorder ──────────────────────────────────────────────────────
-  const LONG_PRESS_MS = 450;
-  const DRAG_MOVE_CANCEL_PX = 8;
+   // ── Long press to select ─────────────────────────────────────────────────
+    const LONG_PRESS_MS = 450;
+  const LONG_PRESS_MOVE_CANCEL_PX = 8;
+  let suppressNextRowClick = false;
 
-  function beginDrag(path, itemEl, pointerId, startX, startY, parentPath) {
-    const list = document.getElementById("files-list");
-    if (!list) return;
-
-    const parentKey = parentPath || "";
-    const { files: siblingFilesBefore } = getChildren(parentPath);
-    const orderBefore = siblingFilesBefore.map((f) => ({ path: f.path, order: f.order }));
-
-    dragState = { path, suppressNextClick: true };
-    itemEl.classList.add("dragging");
-    itemEl.style.transform = "translate(6px, -6px) scale(1.02)";
-    try { itemEl.setPointerCapture(pointerId); } catch (err) {}
-
-    function siblingsOnly() {
-      return Array.from(list.children).filter((el) =>
-        el !== itemEl && el.classList.contains("file-item") && el.dataset.parent === parentKey && el.dataset.type === "file"
-      );
-    }
-
-    function onMove(e) {
-      if (e.pointerId !== pointerId) return;
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
-      itemEl.style.transform = `translate(${dx + 6}px, ${dy - 6}px) scale(1.02)`;
-
-      const siblings = siblingsOnly();
-      for (let i = 0; i < siblings.length; i++) {
-        const rect = siblings[i].getBoundingClientRect();
-        const midY = rect.top + rect.height / 2;
-        if (e.clientY < midY) {
-          if (itemEl.nextSibling !== siblings[i]) list.insertBefore(itemEl, siblings[i]);
-          return;
-        }
-      }
-      const last = siblings[siblings.length - 1];
-      if (last && last.nextSibling !== itemEl) list.insertBefore(itemEl, last.nextSibling);
-    }
-
-    function applyOrder(snapshot) {
-      const updated = [];
-      snapshot.forEach(({ path: p, order }) => {
-        const file = importedFiles.find((f) => f.path === p);
-        if (file) { file.order = order; updated.push(file); }
-      });
-      if (updated.length) window.editorStorage?.saveEntries(updated).catch(() => {});
-      renderFilesList();
-    }
-
-    function onUp(e) {
-      if (e.pointerId !== pointerId) return;
-      document.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerup", onUp);
-      document.removeEventListener("pointercancel", onUp);
-      itemEl.classList.remove("dragging");
-      itemEl.style.transform = "";
-
-      const orderedPaths = Array.from(list.children)
-        .filter((el) => el.classList.contains("file-item") && el.dataset.parent === parentKey && el.dataset.type === "file")
-        .map((el) => el.dataset.path);
-
-      const updated = [];
-      const orderAfter = [];
-      orderedPaths.forEach((p, idx) => {
-        const file = importedFiles.find((f) => f.path === p);
-        if (file) { file.order = idx; updated.push(file); }
-        orderAfter.push({ path: p, order: idx });
-      });
-      if (updated.length) window.editorStorage?.saveEntries(updated).catch(() => {});
-
-      const actuallyMoved = orderBefore.length === orderAfter.length &&
-        orderBefore.some((o, i) => o.path !== orderAfter[i].path);
-      if (actuallyMoved) {
-        pushFileAction({
-          undo: () => applyOrder(orderBefore),
-          redo: () => applyOrder(orderAfter)
-        });
-      }
-    }
-
-    document.addEventListener("pointermove", onMove);
-    document.addEventListener("pointerup", onUp);
-    document.addEventListener("pointercancel", onUp);
-  }
-
-  function attachDragToReorder(item, path, parentPath) {
-    let longPressTimer = null;
+  function attachLongPressSelect(item, path) {
+    let timer = null;
     let startX = 0, startY = 0;
 
-    const clearPending = () => { clearTimeout(longPressTimer); item.removeEventListener("pointermove", onPreMove); };
     const onPreMove = (e) => {
-      if (Math.abs(e.clientX - startX) > DRAG_MOVE_CANCEL_PX || Math.abs(e.clientY - startY) > DRAG_MOVE_CANCEL_PX) clearPending();
+      if (Math.abs(e.clientX - startX) > LONG_PRESS_MOVE_CANCEL_PX || Math.abs(e.clientY - startY) > LONG_PRESS_MOVE_CANCEL_PX) clearPending();
+    };
+    const clearPending = () => {
+      clearTimeout(timer);
+      item.removeEventListener("pointermove", onPreMove);
     };
 
     item.addEventListener("pointerdown", (e) => {
+      suppressNextRowClick = false;
       if (selectMode) return;
       if (e.target.closest(".file-options-btn")) return;
       startX = e.clientX; startY = e.clientY;
       item.addEventListener("pointermove", onPreMove);
       item.addEventListener("pointerup", clearPending, { once: true });
       item.addEventListener("pointercancel", clearPending, { once: true });
-      longPressTimer = setTimeout(() => { clearPending(); beginDrag(path, item, e.pointerId, startX, startY, parentPath); }, LONG_PRESS_MS);
+      timer = setTimeout(() => {
+        clearPending();
+        suppressNextRowClick = true;
+        if (navigator.vibrate) navigator.vibrate(10);
+        enterSelectMode(path);
+      }, LONG_PRESS_MS);
     });
   }
 
@@ -1749,14 +1716,16 @@ window.filesPanel = (function () {
     row.appendChild(optionsBtn);
 
     row.addEventListener("click", () => {
-      if (selectMode) { toggleFileSelection(folder.path); return; }
-      toggleFolderExpanded(folder.path);
+           if (suppressNextRowClick) { suppressNextRowClick = false; return; }
+      if (selectMode) { toggleFileSelection(folder.path); return; } toggleFolderExpanded(folder.path);
     });
 
     optionsBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      openFileOptionsMenu(folder.path, "folder", optionsBtn);
+           openFileOptionsMenu(folder.path, "folder", optionsBtn);
     });
+
+    attachLongPressSelect(row, folder.path);
 
     return row;
   }
@@ -1818,7 +1787,7 @@ window.filesPanel = (function () {
     row.appendChild(optionsBtn);
 
     row.addEventListener("click", () => {
-      if (dragState && dragState.suppressNextClick) { dragState.suppressNextClick = false; dragState = null; return; }
+            if (suppressNextRowClick) { suppressNextRowClick = false; return; }
       if (selectMode) { toggleFileSelection(file.path); return; }
       switchToFile(file.path);
     });
@@ -1828,7 +1797,7 @@ window.filesPanel = (function () {
       openFileOptionsMenu(file.path, "file", optionsBtn);
     });
 
-    attachDragToReorder(row, file.path, file.parentPath);
+        attachLongPressSelect(row, file.path);
 
     return row;
   }
@@ -1896,7 +1865,7 @@ window.filesPanel = (function () {
     if (pasteItem) pasteItem.style.display = fileClipboard ? "block" : "none";
     if (newFileItem) newFileItem.style.display = type === "folder" ? "block" : "none";
     if (newFolderItem) newFolderItem.style.display = type === "folder" ? "block" : "none";
-    if (importFileItem) importFileItem.style.display = type === "folder" ? "block" : "none";
+        if (importFileItem) importFileItem.style.display = type === "folder" ? "block" : "none";     const importFolderItem = document.getElementById("fo-import-folder");     if (importFolderItem) importFolderItem.style.display = type === "folder" ? "block" : "none";
     if (setDefaultItem) setDefaultItem.style.display = (type === "file" && isManifestTypeAmbiguous(path)) ? "block" : "none";
     if (sepNew) sepNew.style.display = type === "folder" ? "block" : "none";
 
@@ -2127,7 +2096,7 @@ window.filesPanel = (function () {
     document.getElementById("files-overlay")?.addEventListener("click", closeFilesPanel);
 
     document.getElementById("folder-import-input")?.addEventListener("change", (e) => {
-      handleFolderImport(e.target.files);
+            handleFolderImport(e.target.files, folderImportTarget !== null ? folderImportTarget : undefined);       folderImportTarget = null;
       e.target.value = "";
     });
 
@@ -2155,9 +2124,15 @@ window.filesPanel = (function () {
       e.stopPropagation();
       togglePanelMoreMenu();
     });
-    document.getElementById("pm-import")?.addEventListener("click", () => {
+       document.getElementById("pm-import")?.addEventListener("click", () => {
       closePanelMoreMenu();
+      folderImportTarget = null;
       document.getElementById("folder-import-input")?.click();
+    });
+    document.getElementById("pm-import-file")?.addEventListener("click", () => {
+      closePanelMoreMenu();
+      fileImportTarget = projectRootPath;
+      document.getElementById("file-import-input")?.click();
     });
     document.getElementById("pm-paste")?.addEventListener("click", () => {
       closePanelMoreMenu();
@@ -2283,7 +2258,16 @@ window.filesPanel = (function () {
       const target = fileOptionsTarget; closeFileOptionsMenu();
       if (target) showRenameDialogFor(target.path, target.type);
     });
-
+    document.getElementById("fo-import-folder")?.addEventListener("click", () => {
+      const target = fileOptionsTarget; closeFileOptionsMenu();
+      if (!target || target.type !== "folder") return;
+      folderImportTarget = target.path;
+      document.getElementById("folder-import-input")?.click();
+    });
+    document.getElementById("fo-copy-dir")?.addEventListener("click", () => {
+      const target = fileOptionsTarget; closeFileOptionsMenu();
+      if (target) copyTextToClipboard(getCopyDirectoryText(target.path, target.type));
+    });
     document.getElementById("file-options-scrim")?.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       closeFileOptionsMenu();
@@ -2340,5 +2324,5 @@ window.filesPanel = (function () {
     restorePersistedFiles();
   }
 
-  return { init, getProjectFiles };
+    return { init, getProjectFiles, getFileContext };
 })();

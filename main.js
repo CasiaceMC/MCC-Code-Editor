@@ -58,7 +58,10 @@ window.languageHelpers = window.languageHelpers || {};
         { token: "function.mineral",  foreground: PALETTE.function },
         { token: "property.mineral",  foreground: PALETTE.property },
         { token: "selfref.mineral",   foreground: PALETTE.selfRef,   fontStyle: "italic" },
-        { token: "event.mineral",     foreground: PALETTE.event }
+               { token: "event.mineral",     foreground: PALETTE.event },
+        { token: "doc.tag.mineral",   foreground: PALETTE.namespace },
+        { token: "doc.type.mineral",  foreground: PALETTE.property },
+        { token: "doc.name.mineral",  foreground: PALETTE.function }
         ,
         { token: "string.key.json",         foreground: PALETTE.property },
         { token: "string.value.json",       foreground: PALETTE.string },
