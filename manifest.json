@@ -1,6 +1,6 @@
 {
-  "name": "MCC Code Editor (Beta)",
-  "short_name": "MCC CE",
+  "name": "MCC Code Editor",
+  "short_name": "MCC Code Editor",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
