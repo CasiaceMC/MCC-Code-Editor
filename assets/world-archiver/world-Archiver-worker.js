@@ -43,7 +43,7 @@
     return out;
   }
 
-  function buildZip(entries) {
+  function buildZip(entries, onProgress) {
     const localParts = [];
     const centralParts = [];
     let offset = 0;
@@ -70,6 +70,7 @@
       centralParts.push(centralHeader, nameBytes);
 
       offset += localHeader.length + nameBytes.length + data.length;
+      if (onProgress) onProgress(Math.round((centralParts.length / 2) * 100 / entries.length));
     });
 
     const centralDirStart = offset;
@@ -82,65 +83,20 @@
     return concatBytes([...localParts, centralDirBytes, endRecord]);
   }
 
-  // ── Minimal little-endian (Bedrock) NBT writer ───────────────────────────
-  function createNbtWriter() {
-    const chunks = [];
-    return {
-      pushU8(n) { chunks.push(new Uint8Array([n & 0xFF])); },
-      pushU16(n) { chunks.push(u16(n)); },
-      pushI32(n) { chunks.push(u32(n >>> 0)); },
-      pushI64(big) {
-        const buf = new ArrayBuffer(8);
-        new DataView(buf).setBigInt64(0, big, true);
-        chunks.push(new Uint8Array(buf));
-      },
-      pushString(str) {
-        const bytes = utf8Bytes(str);
-        chunks.push(u16(bytes.length));
-        chunks.push(bytes);
-      },
-      toBytes() { return concatBytes(chunks); }
-    };
-  }
-
-  function nbtTagHeader(w, type, name) { w.pushU8(type); w.pushString(name); }
-  function nbtByte(w, name, value) { nbtTagHeader(w, 1, name); w.pushU8(value & 0xFF); }
-  function nbtInt(w, name, value) { nbtTagHeader(w, 3, name); w.pushI32(value); }
-  function nbtLong(w, name, big) { nbtTagHeader(w, 4, name); w.pushI64(big); }
-  function nbtString(w, name, value) { nbtTagHeader(w, 8, name); w.pushString(value); }
-  function nbtCompoundStart(w, name) { nbtTagHeader(w, 10, name); }
-  function nbtCompoundEnd(w) { w.pushU8(0); }
-
-  function buildLevelDatBytes(levelName) {
-    const w = createNbtWriter();
-    w.pushU8(10); w.pushString(""); // root compound, unnamed
-
-    nbtInt(w, "StorageVersion", 9);
-    nbtString(w, "LevelName", levelName);
-    nbtInt(w, "GameType", 1);
-    nbtInt(w, "Generator", 1);
-    nbtInt(w, "SpawnX", 0);
-    nbtInt(w, "SpawnY", 100);
-    nbtInt(w, "SpawnZ", 0);
-    nbtLong(w, "RandomSeed", 0n);
-    nbtInt(w, "Difficulty", 1);
-    nbtLong(w, "Time", 0n);
-    nbtLong(w, "LastPlayed", BigInt(Math.floor(Date.now() / 1000)));
-    nbtLong(w, "currentTick", 0n);
-    nbtByte(w, "commandsEnabled", 1);
-    nbtByte(w, "MultiplayerGame", 1);
-    nbtByte(w, "spawnMobs", 1);
-    nbtByte(w, "texturePacksRequired", 0);
-    nbtCompoundStart(w, "experiments");
-    nbtByte(w, "experiments_ever_used", 1);
-    nbtByte(w, "saved_with_toggled_experiments", 1);
-    nbtCompoundEnd(w);
-
-    nbtCompoundEnd(w); // close root
-
-    const nbtBytes = w.toBytes();
-    const header = concatBytes([u32(9), u32(nbtBytes.length)]);
-    return concatBytes([header, nbtBytes]);
+  // Rewrites only LevelName and the header length; all other bytes stay as is.
+  function setLevelName(levelDat, name) {
+    const key = concatBytes([new Uint8Array([8]), u16(9), utf8Bytes("LevelName")]);
+    const at = levelDat.findIndex((_, i) => key.every((b, j) => levelDat[i + j] === b));
+    if (at === -1) throw new Error("LevelName not found in level.dat");
+    const start = at + key.length;
+    const oldLength = levelDat[start] | (levelDat[start + 1] << 8);
+    const nameBytes = utf8Bytes(name);
+    const out = concatBytes([
+      levelDat.subarray(0, start), u16(nameBytes.length), nameBytes,
+      levelDat.subarray(start + 2 + oldLength)
+    ]);
+    out.set(u32(out.length - 8), 4);
+    return out;
   }
 
   function collectDirPaths(filePath, dirSet) {
@@ -172,7 +128,7 @@
   // written when there's at least one pack of that type — an export with
   // only a resource pack should not produce an empty behavior-packs
   // manifest file (and vice versa).
-  function buildWorldArchive(packs, levelName, dbFiles) {
+  function buildWorldArchive(packs, levelName, dbFiles, levelDat, onProgress) {
     const fileEntries = [];
     const dirPaths = new Set();
     const behaviorEntries = [];
@@ -211,11 +167,29 @@
     if (resourceEntries.length) {
       zipEntries.push({ name: "world_resource_packs.json", data: utf8Bytes(JSON.stringify(resourceEntries, null, 2)) });
     }
-    zipEntries.push({ name: "level.dat", data: buildLevelDatBytes(levelName || "test_world") });
+    zipEntries.push({ name: "level.dat", data: setLevelName(levelDat, levelName) });
+    zipEntries.push({ name: "levelname.txt", data: utf8Bytes(levelName) });
 
-    return buildZip(zipEntries);
+    return buildZip(zipEntries, onProgress);
   }
 
+  function buildPackArchive(packs, onProgress) {
+    const dirPaths = new Set();
+    const files = [];
+    packs.forEach((pack) => {
+      const root = packs.length > 1 ? pack.packType + "_" + pack.folderName + "/" : "";
+      pack.files.forEach((f) => {
+        const name = root + f.relPath;
+        collectDirPaths(name, dirPaths);
+        files.push({ name, data: utf8Bytes(f.content) });
+      });
+    });
+    const dirs = Array.from(dirPaths)
+      .sort((a, b) => a.split("/").length - b.split("/").length)
+      .map((p) => ({ name: dirEntryName(p), data: new Uint8Array(0), isDir: true }));
+    return buildZip(dirs.concat(files), onProgress);
+  }
+  
   // ── Generic .zip build (used for per-folder and multi-select downloads
   //    from the Files panel — no NBT/level.dat wrapping, just a plain zip
   //    of whatever entries the main thread hands over). Entries arrive as
@@ -234,11 +208,17 @@
   self.addEventListener("message", (e) => {
     const msg = e.data || {};
 
-    if (msg.type === "export") {
+    if (msg.type === "export" || msg.type === "pack") {
       try {
-        const bytes = buildWorldArchive(msg.packs, msg.levelName, msg.dbFiles);
-        // Transfer the underlying buffer back instead of structured-cloning
-        // (copying) it — free for large archives.
+        let last = -1;
+        const progress = (percent) => {
+          if (percent === last) return;
+          last = percent;
+          self.postMessage({ type: "progress", percent });
+        };
+        const bytes = msg.type === "export"
+          ? buildWorldArchive(msg.packs, msg.levelName, msg.dbFiles, msg.levelDat, progress)
+          : buildPackArchive(msg.packs, progress);
         self.postMessage({ type: "done", bytes: bytes }, [bytes.buffer]);
       } catch (err) {
         self.postMessage({ type: "error", message: (err && err.message) || String(err) });

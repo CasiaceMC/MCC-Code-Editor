@@ -90,7 +90,7 @@ window.filesPanel = (function () {
   const fileModels = new Map();
 
   function getModelUriForPath(path) {
-    return monacoInstance.Uri.parse("inmemory://model/" + encodeURIComponent(path));
+     return monacoInstance.Uri.from({ scheme: "file", path: "/" + path });
   }
 
   function getOrCreateModel(path, content) {
@@ -718,80 +718,128 @@ window.filesPanel = (function () {
   // arrayBuffer() and handed straight to the worker untouched — pulling
   // them through the app's text-based import/model pipeline (readAsText,
   // Monaco text models) would corrupt them.
-  const DB_FIXED_DIR = "assets/world-archiver/test_world/db/";
+  
+  const WORLD_DIR = "assets/world-archiver/test_world/";
   const DB_FIXED_FILES = ["000003.log", "CURRENT", "MANIFEST-000002"];
+  let exportCount = 0;
+
+  function fetchBytes(url) {
+    return fetch(url)
+      .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
+      .then((buf) => new Uint8Array(buf));
+  }
 
   function fetchFixedDbFiles() {
     return Promise.all(DB_FIXED_FILES.map((name) =>
-      fetch(DB_FIXED_DIR + name)
-        .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
-        .then((buf) => ({ relPath: name, bytes: new Uint8Array(buf) }))
-        .catch((err) => { console.warn("Could not fetch fixed db file", name, err); return null; })
+      fetchBytes(WORLD_DIR + "db/" + name)
+        .then((bytes) => ({ relPath: name, bytes }))
+        .catch((err) => { console.warn("Could not fetch db file", name, err); return null; })
     )).then((results) => results.filter(Boolean));
   }
 
-  // Scans the project for every manifest.json, resolves ambiguous
-  // same-type collisions down to the marked default for each type (see
-  // getResolvedManifestsForExport), and gathers each resolved pack's
-  // whole folder (recursively, from wherever that manifest sits — handles
-  // packs nested arbitrarily deep) to be placed under
-  // behavior_packs/<name>/ or resource_packs/<name>/ in the exported
-  // world. <name> is currently derived from the pack's own containing
-  // folder name. Also fetches the fixed db files straight from the server
-  // (see fetchFixedDbFiles) so those carry over into the exported
-  // world's own db/ instead of it staying an empty placeholder.
-  function exportTestWorld() {
-    const manifestFiles = getResolvedManifestsForExport();
-    const packs = [];
-    const usedFolderNames = new Set();
+  function showExportError(message) {
+    showConfirmDialog({ title: "Export", message, confirmLabel: "OK", onConfirm: () => {} });
+  }
 
-    manifestFiles.forEach((mf) => {
+  function gatherPacks() {
+    const packs = [];
+
+    getResolvedManifestsForExport().forEach((mf) => {
       let data;
-      try {
-        data = JSON.parse(getFileLiveContent(mf));
-      } catch (e) {
-        return; // invalid JSON mid-edit — skip this pack
-      }
+      try { data = JSON.parse(getFileLiveContent(mf)); } catch (e) { return; }
 
       const packType = getManifestPackType(mf);
-      if (!packType) return;
-
       const uuid = data.header && data.header.uuid;
       const version = data.header && data.header.version;
-      if (!uuid || !Array.isArray(version)) return;
+      if (!packType || !uuid || !Array.isArray(version)) return;
 
-      const packRootDir = parentOf(mf.path); // null if manifest sits at project root
+      const packRootDir = parentOf(mf.path);
       const prefix = packRootDir ? packRootDir + "/" : "";
-
       const folderName = sanitizePackFolderName(packRootDir ? baseName(packRootDir) : "pack");
-      const dedupeKey = packType === "behavior" ? "b:" : "r:";
-      let uniqueName = folderName;
-      let n = 2;
-      while (usedFolderNames.has(dedupeKey + uniqueName)) { uniqueName = folderName + "_" + n; n++; }
-      usedFolderNames.add(dedupeKey + uniqueName);
-
       const packFiles = importedFiles.filter((f) => packRootDir ? f.path.startsWith(prefix) : f.parentPath === null);
       const files = packFiles.map((f) => ({
-        relPath: packRootDir ? f.path.slice(prefix.length) : f.path,
+        relPath: f.path.slice(prefix.length),
         content: getFileLiveContent(f)
       }));
 
-      packs.push({ packType, folderName: uniqueName, uuid, version, files });
+      packs.push({ packType, folderName, uuid, version, files });
     });
 
-    if (packs.length === 0) {
-      showConfirmDialog({
-        title: "Export Test World",
-        message: "No manifest.json found",
-        confirmLabel: "OK",
-        onConfirm: () => {}
+    return packs;
+  }
+
+  function updateExportCount() {
+    const el = document.getElementById("export-count");
+    if (el) el.textContent = "Exports: " + exportCount;
+  }
+
+  function loadExportCount() {
+    window.editorStorage?.getExportCount()
+      .then((value) => { exportCount = value; updateExportCount(); })
+      .catch(() => {});
+  }
+
+  function saveExportCount(value) {
+    exportCount = value;
+    updateExportCount();
+    window.editorStorage?.setExportCount(value).catch(() => {});
+  }
+
+  function resetExportCount() {
+    showConfirmDialog({
+      title: "Reset export count?",
+      message: "The next world export will be number 1.",
+      confirmLabel: "Reset",
+      danger: true,
+      onConfirm: () => saveExportCount(0)
+    });
+  }
+
+  function buildWorldName(number) {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return "[TEST-" + number + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + "/" +
+      pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + "]";
+  }
+
+  function exportTestWorld() {
+    const packs = gatherPacks();
+    if (!packs.length) { showExportError("No manifest.json found"); return; }
+
+    Promise.all([fetchBytes(WORLD_DIR + "level.dat"), fetchFixedDbFiles()])
+      .then(([levelDat, dbFiles]) => {
+        const number = exportCount + 1;
+        window.worldArchiver?.exportWorld(packs, buildWorldName(number), dbFiles, levelDat,
+          () => saveExportCount(number));
+      })
+      .catch((err) => {
+        console.warn("Could not load level.dat", err);
+        showExportError("Could not load level.dat");
       });
-      return;
-    }
+  }
 
-    fetchFixedDbFiles().then((dbFiles) => {
-      window.worldArchiver?.exportWorld(packs, "test_world", dbFiles);
-    });
+  function exportPack() {
+    const packs = gatherPacks();
+    if (!packs.length) { showExportError("No manifest.json found"); return; }
+    const name = baseName(projectRootPath || DEFAULT_PROJECT_NAME).replace(/[\\/:*?"<>|]/g, "_");
+    window.worldArchiver?.exportPack(packs, name + (packs.length > 1 ? ".mcaddon" : ".mcpack"));
+  }
+
+  function openExportMenu() {
+    const menu = document.getElementById("export-menu");
+    const btn = document.getElementById("btn-test-export");
+    if (!menu || !btn) return;
+    menu.classList.add("visible");
+    const rect = btn.getBoundingClientRect();
+    const left = Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8);
+    menu.style.left = Math.max(8, left) + "px";
+    menu.style.top = (rect.top - menu.offsetHeight - 4) + "px";
+    document.getElementById("export-menu-scrim")?.classList.add("visible");
+  }
+
+  function closeExportMenu() {
+    document.getElementById("export-menu")?.classList.remove("visible");
+    document.getElementById("export-menu-scrim")?.classList.remove("visible");
   }
 
   function openFilesPanel() {
@@ -1273,17 +1321,16 @@ window.filesPanel = (function () {
     });
   }
 
-  function performDeleteAllFiles() {
-    const snapshot = importedFolders.map((f) => ({ ...f }))
+function performDeleteAllFiles() {
+    const snapshot = importedFolders.filter((f) => f.path !== projectRootPath).map((f) => ({ ...f }))
       .concat(importedFiles.map((f) => liveFileSnapshot(f)));
+    const allPaths = snapshot.map((e) => e.path);
 
     importedFiles.forEach((f) => disposeModelForPath(f.path));
 
-    const allPaths = importedFiles.map((f) => f.path).concat(importedFolders.map((f) => f.path));
-
     importedFiles = [];
-    importedFolders = [];
-    expandedFolders.clear();
+    importedFolders = importedFolders.filter((f) => f.path === projectRootPath);
+    expandedFolders = new Set(projectRootPath ? [projectRootPath] : []);
     selectedFiles.clear();
     fileClipboard = null;
     activeFilePath = null;
@@ -1291,21 +1338,12 @@ window.filesPanel = (function () {
     showNoFileState();
 
     window.editorStorage?.deleteEntries(allPaths).catch((err) => console.warn("Could not delete all persisted files", err));
-    window.editorStorage?.setExpandedFolders([]).catch(() => {});
+    window.editorStorage?.setExpandedFolders(Array.from(expandedFolders)).catch(() => {});
 
     if (selectMode) exitSelectMode();
 
-    // "Delete All" wipes the project-root folder along with everything
-    // else inside it — recreate a fresh one immediately (instead of
-    // waiting for the next page load) so the app stays usable in this
-    // same session.
-    projectRootPath = null;
-    window.editorStorage?.setProjectRoot(null).catch(() => {});
-    ensureProjectRoot().then(() => {
-      renderFilesList();
-      rebuildJsonSchemaRegistrations();
-      updateProjectNameBar();
-    });
+    renderFilesList();
+    rebuildJsonSchemaRegistrations();
 
     if (snapshot.length) {
       pushFileAction({
@@ -2077,10 +2115,19 @@ window.filesPanel = (function () {
       e.target.value = "";
     });
 
-    document.getElementById("btn-test-export")?.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    document.getElementById("btn-test-export")?.addEventListener("click", openExportMenu);
+    document.getElementById("export-menu-scrim")?.addEventListener("click", closeExportMenu);
+    document.getElementById("ex-world")?.addEventListener("click", () => {
+      closeExportMenu();
       exportTestWorld();
+    });
+    document.getElementById("ex-pack")?.addEventListener("click", () => {
+      closeExportMenu();
+      exportPack();
+    });
+    document.getElementById("pm-reset-count")?.addEventListener("click", () => {
+      closePanelMoreMenu();
+      resetExportCount();
     });
 
     // ── Project name row ─────────────────────────────────────────────────
@@ -2292,6 +2339,7 @@ window.filesPanel = (function () {
     bindFilesPanel();
     bindRenameDialogViewportTracking();
     restorePersistedFiles();
+    loadExportCount();
   }
 
   return { init, getProjectFiles, getFileContext };

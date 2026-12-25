@@ -106,7 +106,39 @@ window.keyboardToolbar = (function () {
 
     bindUndoRedoButton("btn-undo", "undo");
     bindUndoRedoButton("btn-redo", "redo");
+    
+    const gotoLine = document.getElementById("goto-line");
+    const gotoColumn = document.getElementById("goto-column");
 
+    function goToLocation(e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const model = editorInstance?.getModel();
+      const lineText = gotoLine.value.trim();
+      const columnText = gotoColumn.value.trim();
+      if (!model || (!lineText && !columnText)) return;
+      if (!/^\d*$/.test(lineText) || !/^\d*$/.test(columnText)) return;
+
+      const wanted = lineText ? Number(lineText) : editorInstance.getPosition().lineNumber;
+      const line = Math.min(Math.max(1, wanted), model.getLineCount());
+      const column = Math.min(Math.max(1, Number(columnText) || 1), model.getLineMaxColumn(line));
+      const position = { lineNumber: line, column: column };
+
+      editorInstance.setPosition(position);
+      editorInstance.focus();
+      editorInstance.revealPositionInCenter(position);
+    }
+
+    gotoLine?.addEventListener("keydown", goToLocation);
+    gotoColumn?.addEventListener("keydown", goToLocation);
+
+    document.getElementById("btn-goto-clear")?.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (gotoLine) gotoLine.value = "";
+      if (gotoColumn) gotoColumn.value = "";
+    });
+    
     document.getElementById("kb-paste")?.addEventListener("pointerdown", async (e) => {
       e.preventDefault();
       e.stopPropagation();

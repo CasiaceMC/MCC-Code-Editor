@@ -181,7 +181,10 @@ window.editorStorage = (function () {
   // together.
   function getDefaultManifests() { return getMeta("defaultManifests", { data: null, resources: null }); }
   function setDefaultManifests(value) { return setMeta("defaultManifests", value); }
-
+  
+  function getExportCount() { return getMeta("exportCount", 0); }
+  function setExportCount(value) { return setMeta("exportCount", value); }
+  
   // ── Downloaded packages (server.d.ts, server-ui.d.ts, schemas) ──────────
   // One record per package id: { id, current, previous }. Installing moves
   // the old "current" into "previous" so it can be reverted.
@@ -246,6 +249,8 @@ window.editorStorage = (function () {
     setProjectRoot: setProjectRoot,
     getDefaultManifests: getDefaultManifests,
     setDefaultManifests: setDefaultManifests,
+    getExportCount: getExportCount,
+    setExportCount: setExportCount,
     getPackage: getPackage,
     installPackage: installPackage,
     revertPackage: revertPackage

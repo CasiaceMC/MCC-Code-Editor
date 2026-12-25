@@ -450,13 +450,26 @@ window.editorOverlays = (function () {
     return "suggestion";
   }
 
+  function importMessage(model, d) {
+    const rest = model.getValue().slice(d.start || 0);
+    if (d.code === 2307 || d.code === 2792) {
+      const file = /^["'](\.[^"']*)["']/.exec(rest);
+      return file ? "File not found: " + file[1] : null;
+    }
+    if ([2305, 2459, 2460, 2614, 2724].includes(d.code)) {
+      const from = /from\s*["']([^"']+)["']/.exec(rest);
+      return from ? "'" + rest.slice(0, d.length) + "' not found in " + from[1] : null;
+    }
+    return null;
+  }
+  
   function tsDiagnosticToResult(model, d) {
     const start = typeof d.start === "number" ? d.start : 0;
     const pos = model.getPositionAt(start);
     return {
       line: pos.lineNumber,
       column: pos.column,
-      message: flattenTsMessage(d.messageText),
+      message: importMessage(model, d) || flattenTsMessage(d.messageText),
       severity: tsCategoryToSeverity(d.category)
     };
   }
@@ -570,7 +583,7 @@ window.editorOverlays = (function () {
             client.getSuggestionDiagnostics(uriStr)
           ]);
           results = [].concat(syntactic || [], semantic || [], suggestion || [])
-            .map((d) => tsDiagnosticToResult(model, d));
+            .filter((d) => !(d.code === 2345 && flattenTsMessage(d.messageText).includes("Type 'void' is not assignable to type 'CustomCommandResult'"))).map((d) => tsDiagnosticToResult(model, d));
         } catch (err) {
           console.warn("Diagnostics run failed", err);
         }

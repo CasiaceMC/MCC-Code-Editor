@@ -1,13 +1,25 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
+
+  <!-- BUILT IN CONSOLE -->
+  <script src="error-console.js"></script>
+
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
-  <title>Minecraft Code Editor (Beta V2.3)</title>
+  <title>MCC CE</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="main.css?v=20261222" />
-  <style>html,body{background:#14161A;margin:0;}</style>
+  <link rel="stylesheet" href="main.css?v=20261225c" />
+  <style>
+    html,
+    body {
+      background: #14161A;
+      margin: 0;
+    }
+  </style>
 </head>
+
 <body>
 
   <div id="toolbar">
@@ -19,6 +31,9 @@
 
     <!-- Error indicator -->
     <div id="error-indicator" title="No errors">!</div>
+
+    <button class="toolbar-btn-wide" id="btn-undo" title="Undo" disabled>↩</button>
+    <button class="toolbar-btn-wide" id="btn-redo" title="Redo" disabled>↪</button>
 
     <!-- Diagnose button — runs an on-demand full check (semantic +
          syntax + suggestions) against just the active file, independent
@@ -34,17 +49,20 @@
 
   <!-- Current file indicator -->
   <div id="current-file-bar">
-    <span class="current-file-type hidden" id="current-file-type"></span><span class="current-file-dot hidden" id="current-file-dot">&bull;</span>
+    <span class="current-file-type hidden" id="current-file-type"></span><span class="current-file-dot hidden"
+      id="current-file-dot">&bull;</span>
     <span id="current-file-name">No File</span>
   </div>
 
   <!-- Find / Replace dropdown -->
   <div id="find-dropdown">
     <div class="find-row">
-      <input type="search" id="find-input" name="find-query" class="find-field" placeholder="Find" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <input type="search" id="find-input" name="find-query" class="find-field" placeholder="Find" autocomplete="off"
+        autocorrect="off" autocapitalize="off" spellcheck="false">
     </div>
     <div class="find-row">
-      <input type="search" id="replace-input" name="replace-query" class="find-field" placeholder="Replace" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <input type="search" id="replace-input" name="replace-query" class="find-field" placeholder="Replace"
+        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <button class="find-replace-btn" id="btn-replace" title="Replace">-</button>
     </div>
   </div>
@@ -133,8 +151,9 @@
 
   <!-- Keyboard-docked extra keys toolbar -->
   <div id="keyboard-toolbar">
-    <button class="kb-toolbar-btn" id="btn-undo" title="Undo" disabled>↩</button>
-    <button class="kb-toolbar-btn" id="btn-redo" title="Redo" disabled>↪</button>
+    <input type="search" id="goto-line" class="find-field" placeholder="Line" autocomplete="off" enterkeyhint="go">
+    <input type="search" id="goto-column" class="find-field" placeholder="Col" autocomplete="off" enterkeyhint="go">
+    <button class="find-replace-btn" id="btn-goto-clear" title="Clear">✕</button>
     <div style="flex:1;"></div>
     <button class="kb-toolbar-btn" id="kb-paste" title="Paste">Paste</button>
     <button class="kb-toolbar-btn" id="kb-menu-btn" title="More actions">&#9776;</button>
@@ -171,7 +190,10 @@
            folder and lets it be renamed without digging into its own
            "⋮" menu. -->
       <div id="project-name-bar">
-        <span id="project-name-text">Project</span>
+        <div id="project-name-info">
+          <span id="export-count">Exports: 0</span>
+          <span id="project-name-text">Project</span>
+        </div>
         <button class="project-name-btn" id="btn-project-rename" title="Rename project">Change</button>
       </div>
 
@@ -184,7 +206,8 @@
         </div>
       </div>
       <div id="files-panel-footer">
-        <button class="footer-btn" id="btn-settings" title="Settings">Settings<span id="settings-dot">Install APIs</span></button>
+        <button class="footer-btn" id="btn-settings" title="Settings">Settings<span id="settings-dot">Install
+            APIs</span></button>
         <div style="flex:1;"></div>
         <button class="footer-btn" id="btn-test-export" title="Export Test World (.mcworld)">Export</button>
       </div>
@@ -194,18 +217,25 @@
   <!-- Files panel "more" dropdown (top-right three-dot button) -->
   <div id="panel-more-scrim"></div>
   <div id="panel-more-menu">
+    <button class="file-options-item" id="pm-new-file">New File</button>
+    <button class="file-options-item" id="pm-new-folder">New Folder</button>
     <button class="file-options-item" id="pm-import">Import Folder</button>
     <button class="file-options-item" id="pm-import-file">Import File</button>
-    <button class="file-options-item" id="pm-paste" style="display:none;">Paste</button>
-    <button class="file-options-item" id="pm-new-file">Create File</button>
-    <button class="file-options-item" id="pm-new-folder">Create Folder</button>
-    <div class="file-options-sep"></div>
-    <button class="file-options-item" id="pm-undo">Undo</button>
-    <button class="file-options-item" id="pm-redo">Redo</button>
     <div class="file-options-sep"></div>
     <button class="file-options-item danger" id="pm-delete-all">Delete All</button>
+    <div class="file-options-sep"></div>
+    <button class="file-options-item" id="pm-paste" style="display:none;">Paste</button>
+    <button class="file-options-item" id="pm-undo">Undo</button>
+    <button class="file-options-item" id="pm-redo">Redo</button>
+    <button class="file-options-item" id="pm-reset-count">Reset Export Count</button>
   </div>
-
+  
+  <div id="export-menu-scrim"></div>
+  <div id="export-menu">
+    <button class="file-options-item" id="ex-world">Export World</button>
+    <button class="file-options-item" id="ex-pack">Export Pack</button>
+  </div>
+  
   <!-- Selection-mode dropdown (word-only, same style as panel-more-menu) -->
   <div id="select-mode-scrim"></div>
   <div id="select-mode-menu">
@@ -260,7 +290,8 @@
       <div id="rename-title">Rename File</div>
       <button id="rename-close-btn" title="Close">&times;</button>
     </div>
-    <input type="text" id="rename-input" name="rename-filename" class="find-field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')">
+    <input type="text" id="rename-input" name="rename-filename" class="find-field" autocomplete="off" autocorrect="off"
+      autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')">
     <div id="rename-actions">
       <button id="rename-ok-btn">Rename</button>
     </div>
@@ -358,8 +389,8 @@
   <script src="assets/language-helpers/jsCode-Helper.js?v=20261222"></script>
   <script src="assets/language-helpers/jsonCode-Helper.js?v=20261222"></script>
   <script src="assets/language-helpers/txt-Helper.js?v=20261222"></script>
-  <script src="storage.js?v=20261222"></script>
-  <script src="assets/world-archiver/world-Archiver.js?v=20261222"></script>
+  <script src="storage.js?v=20261225c"></script>
+  <script src="assets/world-archiver/world-Archiver.js?v=20261225c"></script>
 
   <!-- Editor-side modules — each attaches itself to window and exposes an
        init(monacoInstance, editorInstance) entry point that main.js's
@@ -367,10 +398,11 @@
   <script src="assets/editor-overlays.js?v=20261222"></script>
   <script src="assets/touch-input.js?v=20261222"></script>
   <script src="assets/keyboard-toolbar.js?v=20261222"></script>
-  <script src="assets/files-panel.js?v=20261222"></script>
+  <script src="assets/files-panel.js?v=20261225c"></script>
   <script src="assets/settings-panel.js?v=20261222"></script>
 
   <script src="main.js?v=20261222"></script>
 
 </body>
+
 </html>

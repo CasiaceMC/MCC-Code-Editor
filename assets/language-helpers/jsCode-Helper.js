@@ -416,7 +416,8 @@
       if (!f || !f.path || typeof f.content !== "string") return;
       if (!/\.js$/i.test(f.path)) return;
       try {
-        var disposable = lastMonacoInstance.languages.typescript.javascriptDefaults.addExtraLib(f.content, "file:///" + f.path);
+        var uri = lastMonacoInstance.Uri.from({ scheme: "file", path: "/" + f.path }).toString();
+        var disposable = lastMonacoInstance.languages.typescript.javascriptDefaults.addExtraLib(f.content, uri);
         projectLibDisposables.push(disposable);
       } catch (err) {
         console.warn("Could not register project file for import resolution", f.path, err);

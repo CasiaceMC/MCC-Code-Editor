@@ -17,7 +17,6 @@
 
 window.worldArchiver = (function () {
   let worker = null;
-  let typingTimer = null;
   let overlayEl = null;
 
   // Tracks whichever worker instance is currently running an .mcworld
@@ -34,34 +33,16 @@ window.worldArchiver = (function () {
     return worker;
   }
 
-  // ── Typing-code loading overlay ─────────────────────────────────────────
-  // Same dark aesthetic as the startup loading overlay, but a fully
-  // separate element/timer — does not touch LOADING_OVERLAY_ID or its
-  // hideLoadingOverlay timing in main.js.
-  const CODE_LINES = [
-    'const pack = manifest.resolve();',
-    'if (pack.type === "data") {',
-    '    behaviorPacks.add(pack);',
-    '} else {',
-    '    resourcePacks.add(pack);',
-    '}',
-    'archive.write(pack.files);',
-    'zip.append(entries);',
-    'world.export("test_world.mcworld");',
-    ''
-  ];
-  const MAX_VISIBLE_LINES = 7;
-  const CHAR_INTERVAL_MS = 16;
-  const LINE_PAUSE_MS = 140;
-
+  // ── Export loading overlay ──────────────────────────────────────────────
   function buildOverlay() {
     if (overlayEl) return overlayEl;
     overlayEl = document.createElement("div");
     overlayEl.id = "archiver-loading-overlay";
     overlayEl.innerHTML =
       '<div id="archiver-loading-inner">' +
-      '<pre id="archiver-typing-code"></pre>' +
-      '<span id="archiver-loading-label">Building test_world.mcworld…</span>' +
+      '<span id="archiver-percent">0%</span>' +
+      '<div id="archiver-progress"><div id="archiver-progress-fill"></div></div>' +
+      '<span id="archiver-loading-label"></span>' +
       '<div id="archiver-cancel-row">' +
       '<button id="archiver-cancel-btn" type="button">Cancel</button>' +
       '</div>' +
@@ -71,46 +52,19 @@ window.worldArchiver = (function () {
     return overlayEl;
   }
 
-  function startTypingAnimation() {
-    const codeEl = buildOverlay().querySelector("#archiver-typing-code");
-    if (!codeEl) return;
-
-    let lineIndex = 0;
-    let charIndex = 0;
-    let displayedLines = [];
-
-    function tick() {
-      const currentLine = CODE_LINES[lineIndex % CODE_LINES.length];
-      charIndex++;
-      const partial = currentLine.slice(0, charIndex);
-      codeEl.textContent = displayedLines.concat([partial + "▌"]).join("\n");
-
-      if (charIndex >= currentLine.length) {
-        displayedLines.push(currentLine);
-        if (displayedLines.length > MAX_VISIBLE_LINES) displayedLines.shift();
-        lineIndex++;
-        charIndex = 0;
-        typingTimer = setTimeout(tick, LINE_PAUSE_MS);
-      } else {
-        typingTimer = setTimeout(tick, CHAR_INTERVAL_MS);
-      }
-    }
-
-    tick();
+  function setProgress(percent) {
+    const el = buildOverlay();
+    el.querySelector("#archiver-percent").textContent = percent + "%";
+    el.querySelector("#archiver-progress-fill").style.width = percent + "%";
   }
 
-  function stopTypingAnimation() {
-    clearTimeout(typingTimer);
-    typingTimer = null;
-  }
-
-  function showLoading() {
-    buildOverlay().classList.add("visible");
-    startTypingAnimation();
+  function showLoading(filename) {
+    buildOverlay().querySelector("#archiver-loading-label").textContent = "Building " + filename + "…";
+    setProgress(0);
+    overlayEl.classList.add("visible");
   }
 
   function hideLoading() {
-    stopTypingAnimation();
     overlayEl?.classList.remove("visible");
   }
 
@@ -154,6 +108,7 @@ window.worldArchiver = (function () {
 
     function onMessage(e) {
       const msg = e.data || {};
+      if (msg.type === "progress") { handlers.onProgress?.(msg.percent); return; }
       if (msg.type === doneType) {
         cleanup();
         handlers.onDone(msg.bytes);
@@ -180,7 +135,7 @@ window.worldArchiver = (function () {
   //   files); passed straight through to the worker untouched — bytes
   //   (a Uint8Array) survive structured-clone through postMessage same as
   //   any other value, no re-encoding needed here.
-  function exportWorld(packs, levelName, dbFiles) {
+  function runExport(message, filename, onSaved) {
     let activeWorker;
     try {
       activeWorker = getWorker();
@@ -190,28 +145,32 @@ window.worldArchiver = (function () {
     }
 
     activeExportWorker = activeWorker;
-    showLoading();
+    showLoading(filename);
 
-    runWorkerJob(
-      activeWorker,
-      { type: "export", packs, levelName: levelName || "test_world", dbFiles: dbFiles || [] },
-      "done",
-      "error",
-      {
-        onFinish: () => {
-          if (activeExportWorker === activeWorker) activeExportWorker = null;
-          hideLoading();
-        },
-        onDone: (bytes) => {
-          try {
-            triggerDownload(new Blob([bytes], { type: "application/octet-stream" }), "test_world.mcworld");
-          } catch (err) {
-            console.warn("Could not finalize the .mcworld download", err);
-          }
-        },
-        onFail: (reason) => console.warn("Archiver export failed", reason)
-      }
-    );
+    runWorkerJob(activeWorker, message, "done", "error", {
+      onProgress: setProgress,
+      onFinish: () => {
+        if (activeExportWorker === activeWorker) activeExportWorker = null;
+        hideLoading();
+      },
+      onDone: (bytes) => {
+        try {
+          triggerDownload(new Blob([bytes], { type: "application/octet-stream" }), filename);
+          onSaved?.();
+        } catch (err) {
+          console.warn("Could not finalize the download", err);
+        }
+      },
+      onFail: (reason) => console.warn("Archiver export failed", reason)
+    });
+  }
+
+  function exportWorld(packs, levelName, dbFiles, levelDat, onSaved) {
+    runExport({ type: "export", packs, levelName, dbFiles, levelDat }, "test_world.mcworld", onSaved);
+  }
+
+  function exportPack(packs, filename) {
+    runExport({ type: "pack", packs }, filename);
   }
 
   // entries: [{ name: "relative/path.ext", content: "file text", isDir?: false }]
@@ -247,5 +206,5 @@ window.worldArchiver = (function () {
     );
   }
 
-  return { exportWorld, downloadZip };
+  return { exportWorld, exportPack, downloadZip };
 })();

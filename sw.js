@@ -1,7 +1,7 @@
 // Bump CACHE_NAME whenever any cached file changes — the fetch handler
 // below serves from the cache first, so this is what makes users pick up
 // the new files.
-const CACHE_NAME = 'casiacemc-app-v0.11.1';
+const CACHE_NAME = 'casiacemc-app-v0.0.8';
 
 const FILES_TO_CACHE = [
   './',
@@ -10,6 +10,7 @@ const FILES_TO_CACHE = [
   './main.css',
   './main.js',
   './storage.js',
+  './error-console.js',
   './assets/editor-overlays.js',
   './assets/files-panel.js',
   './assets/settings-panel.js',
