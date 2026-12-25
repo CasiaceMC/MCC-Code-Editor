@@ -1,6 +1,6 @@
 # MCC Code Editor
 
-A web-based code editor and Progressive Web App (PWA) for editing code and Minecraft Bedrock add-on files.
+This is a code editor specialized for minecraft add-on creations.
 
 ## Note Before Use!
 
