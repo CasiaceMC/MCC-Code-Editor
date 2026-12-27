@@ -120,8 +120,8 @@ window.editorOverlays = (function () {
     const allMarkers = monacoInstance.editor.getModelMarkers({ resource: model.uri });
 
     currentErrors = allMarkers.filter((marker) => (
-      marker.severity !== monacoInstance.MarkerSeverity.Hint &&
-      marker.severity !== monacoInstance.MarkerSeverity.Info
+      marker.severity === monacoInstance.MarkerSeverity.Error &&
+      !isIgnored(pathOfModel(model), marker.message)
     ));
 
     currentErrorIndex = 0;
@@ -502,6 +502,62 @@ window.editorOverlays = (function () {
     }
   }
 
+  const IGNORE_KEY = "mccIgnoredErrors";
+  let ignoredErrors = new Set();
+  try { ignoredErrors = new Set(JSON.parse(localStorage.getItem(IGNORE_KEY)) || []); } catch (e) {}
+
+  function pathOfModel(model) {
+    return model ? model.uri.path.replace(/^\//, "") : "";
+  }
+
+  function isIgnored(path, message) {
+    return ignoredErrors.has(path + "|" + message);
+  }
+
+  function addIgnoreToggle(item, message, rerender) {
+    const path = pathOfModel(editorInstance.getModel());
+    const ignored = isIgnored(path, message);
+    const button = document.createElement("button");
+    button.className = "diagnostic-ignore";
+    button.textContent = ignored ? "Restore error" : "Ignore error";
+    item.classList.toggle("ignored", ignored);
+
+    item.addEventListener("click", () => button.classList.toggle("visible"));
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const key = path + "|" + message;
+      if (ignored) ignoredErrors.delete(key);
+      else ignoredErrors.add(key);
+      try { localStorage.setItem(IGNORE_KEY, JSON.stringify(Array.from(ignoredErrors))); } catch (err) {}
+      rerender();
+      onMarkersChanged();
+      document.dispatchEvent(new CustomEvent("mcc-ignored-changed"));
+    });
+    item.appendChild(button);
+  }
+
+  async function getJsResults(model) {
+    const access = await monacoInstance.languages.typescript.getJavaScriptWorker();
+    const client = await access(model.uri);
+    const uri = model.uri.toString();
+    const lists = await Promise.all([
+      client.getSyntacticDiagnostics(uri),
+      client.getSemanticDiagnostics(uri),
+      client.getSuggestionDiagnostics(uri)
+    ]);
+    return [].concat(...lists.map((list) => list || []))
+      .filter((d) => !(d.code === 2345 && flattenTsMessage(d.messageText).includes("Type 'void' is not assignable to type 'CustomCommandResult'")))
+      .map((d) => tsDiagnosticToResult(model, d));
+  }
+
+  async function getFileErrors(model) {
+    const path = pathOfModel(model);
+    const results = model.getLanguageId() === "javascript"
+      ? await getJsResults(model)
+      : monacoInstance.editor.getModelMarkers({ resource: model.uri }).map(markerSeverityToResult);
+    return results.filter((r) => r.severity === "error" && !isIgnored(path, r.message));
+  }
+  
   function renderDiagnosticsList(results, filename) {
     const list = document.getElementById("diagnostics-list");
     const filenameEl = document.getElementById("diagnostics-panel-filename");
@@ -530,6 +586,7 @@ window.editorOverlays = (function () {
 
       item.appendChild(loc);
       item.appendChild(msg);
+      if (r.severity === "error") addIgnoreToggle(item, r.message, () => renderDiagnosticsList(results, filename));
       list.appendChild(item);
     });
   }
@@ -574,16 +631,7 @@ window.editorOverlays = (function () {
 
       if (languageId === "javascript") {
         try {
-          const workerAccessor = await monacoInstance.languages.typescript.getJavaScriptWorker();
-          const client = await workerAccessor(model.uri);
-          const uriStr = model.uri.toString();
-          const [syntactic, semantic, suggestion] = await Promise.all([
-            client.getSyntacticDiagnostics(uriStr),
-            client.getSemanticDiagnostics(uriStr),
-            client.getSuggestionDiagnostics(uriStr)
-          ]);
-          results = [].concat(syntactic || [], semantic || [], suggestion || [])
-            .filter((d) => !(d.code === 2345 && flattenTsMessage(d.messageText).includes("Type 'void' is not assignable to type 'CustomCommandResult'"))).map((d) => tsDiagnosticToResult(model, d));
+          results = await getJsResults(model);
         } catch (err) {
           console.warn("Diagnostics run failed", err);
         }
@@ -737,6 +785,7 @@ window.editorOverlays = (function () {
     init,
     onMarkersChanged,
     onScrollChange,
-    isFindFieldFocused
+    isFindFieldFocused,
+    getFileErrors
   };
 })();

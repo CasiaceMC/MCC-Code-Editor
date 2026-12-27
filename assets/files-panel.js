@@ -360,56 +360,33 @@ window.filesPanel = (function () {
   let errorPaths = new Set();
   let errorTimer = null;
 
-  function syncErrorsFromMarkers(uris) {
-    let dirty = false;
-    uris.forEach((uri) => {
-      const path = uri.path.replace(/^\//, "");
-      if (!fileModels.has(path)) return;
-      const bad = monacoInstance.editor.getModelMarkers({ resource: uri })
-        .some((m) => m.severity === monacoInstance.MarkerSeverity.Error);
-      if (bad === errorPaths.has(path)) return;
-      if (bad) errorPaths.add(path);
-      else errorPaths.delete(path);
-      dirty = true;
-    });
-    if (!dirty) return;
-    const badge = document.getElementById("project-error");
-    if (badge) badge.style.display = errorPaths.size ? "inline-block" : "none";
-    renderFilesList();
-  }
-  
   function scheduleErrorScan() {
     clearTimeout(errorTimer);
     errorTimer = setTimeout(scanErrors, 700);
   }
 
+  let scanToken = 0;
+
   async function scanErrors() {
+    const token = ++scanToken;
     const found = new Set();
     for (const file of importedFiles.slice()) {
-      if (file.binary) continue;
-      const language = getLanguageForPath(file.path);
+      if (!importedFiles.includes(file) || file.binary || getLanguageForPath(file.path) === "plaintext") continue;
       try {
-        if (language === "json") {
-          const text = getFileLiveContent(file);
-          if (text.trim()) {
-            try { JSON.parse(text); } catch (e) { found.add(file.path); }
-          }
-        } else if (language === "javascript") {
-          const model = getOrCreateModel(file.path, file.content);
-          const access = await monacoInstance.languages.typescript.getJavaScriptWorker();
-          const client = await access(model.uri);
-          const list = await client.getSyntacticDiagnostics(model.uri.toString());
-          if (list.length) found.add(file.path);
-        }
+        const model = getOrCreateModel(file.path, file.content);
+        const errors = await window.editorOverlays.getFileErrors(model);
+        if (errors.length) found.add(file.path);
       } catch (err) {
         console.warn("Could not check " + file.path, err);
       }
+      if (token !== scanToken) return;
     }
     errorPaths = found;
-    const badge = document.getElementById("project-error");
-    if (badge) badge.style.display = found.size ? "inline-block" : "none";
+    setIndicator("project-error", found.size > 0);
     renderFilesList();
   }
+
+  const badgeMemory = new Map();
 
   function appendBadge(row, hasError, changed, savedIcon) {
     const icons = [];
@@ -417,19 +394,41 @@ window.filesPanel = (function () {
     if (changed) icons.push("i-changed changed-badge");
     else if (savedIcon && !hasError) icons.push(savedIcon + " saved-badge");
 
-    icons.forEach((icon) => {
+    const add = (icon, extra) => {
       const badge = document.createElement("span");
-      badge.className = "icon row-badge " + icon;
+      badge.className = "icon row-badge " + icon + extra;
+      if (extra) badge.addEventListener("animationend", () => badge.remove());
       row.appendChild(badge);
-    });
+    };
+
+    if (document.getElementById("files-panel")?.classList.contains("visible")) {
+      const previous = badgeMemory.get(row.dataset.path) || [];
+      previous.filter((icon) => !icons.includes(icon)).forEach((icon) => add(icon, " badge-out"));
+      badgeMemory.set(row.dataset.path, icons);
+    }
+    icons.forEach((icon) => add(icon, ""));
+  }
+
+  function setIndicator(id, on) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (on) {
+      el.classList.remove("badge-out");
+      el.style.display = "inline-block";
+      return;
+    }
+    if (el.style.display === "none" || el.classList.contains("badge-out")) return;
+    el.classList.add("badge-out");
+    el.addEventListener("animationend", () => {
+      if (!el.classList.contains("badge-out")) return;
+      el.classList.remove("badge-out");
+      el.style.display = "none";
+    }, { once: true });
   }
 
   function updateChangedBadge() {
-    const badge = document.getElementById("project-changed");
-    if (!badge) return;
-    const changed = importedFiles.some((f) => f.changed) ||
-      importedFolders.some((f) => f.changed && f.path !== projectRootPath);
-    badge.style.display = changed ? "inline-block" : "none";
+    setIndicator("project-changed", importedFiles.some((f) => f.changed) ||
+      importedFolders.some((f) => f.changed && f.path !== projectRootPath));
   }
 
   function saveFlags(items) {
@@ -522,6 +521,7 @@ window.filesPanel = (function () {
   // caller needs that to also rewrite anything it's tracking outside the
   // tree itself (currently just the active file pointer).
   function ensureProjectRoot() {
+    if (noProject) { projectRootPath = null; return Promise.resolve({ migrated: false, prefix: null }); }
     if (!window.editorStorage) {
       projectRootPath = projectRootPath || DEFAULT_PROJECT_NAME;
       return Promise.resolve({ migrated: false, prefix: null });
@@ -559,7 +559,7 @@ window.filesPanel = (function () {
 
   function updateProjectNameBar() {
     const input = document.getElementById("project-name-input");
-    if (input) input.value = projectRootPath ? baseName(projectRootPath) : DEFAULT_PROJECT_NAME;
+    if (input) input.value = projectRootPath ? baseName(projectRootPath) : "";
   }
 
   // Loads a file into the editor without touching the Files panel's own
@@ -579,6 +579,29 @@ window.filesPanel = (function () {
     updateUndoRedo();
   }
 
+  let noProject = false;
+  let otherProjects = [];
+
+  function pickProjectEntries(all) {
+    const storage = window.editorStorage;
+    const roots = all.filter((e) => e.type === "folder" && e.parentPath === null).map((e) => e.path);
+    return Promise.all([storage.getProjectRoot(), storage.getMeta("noProjects", false)]).then(([root, none]) => {
+      noProject = none;
+      if (none) return [];
+      if (!root) return all;
+      const use = roots.includes(root) ? root : roots[0];
+      if (!use) return all;
+      otherProjects = roots.filter((n) => n !== use);
+      const mine = all.filter((e) => e.path === use || e.path.startsWith(use + "/"));
+      return use === root ? mine : storage.setProjectRoot(use).then(() => mine);
+    });
+  }
+
+  function saveView() {
+    if (!activeFilePath || !editorInstance?.getModel()) return;
+    try { localStorage.setItem("mccView:" + activeFilePath, JSON.stringify(editorInstance.saveViewState())); } catch (err) {}
+  }
+
   function restorePersistedFiles() {
     if (!window.editorStorage) return;
 
@@ -589,10 +612,8 @@ window.filesPanel = (function () {
         window.editorStorage.getActiveFile(),
         window.editorStorage.getDefaultManifests()
       ]))
-      .then(([entries, expanded, activePath, defaults]) => {
+      .then(([entries, expanded, activePath, defaults]) => pickProjectEntries(entries || []).then((all) => {
         defaultManifests = defaults || { data: null, resources: null };
-
-        const all = entries || [];
         importedFiles = all.filter((e) => e.type === "file");
         importedFolders = all.filter((e) => e.type === "folder");
         expandedFolders = new Set(expanded || []);
@@ -602,16 +623,21 @@ window.filesPanel = (function () {
           rebuildJsonSchemaRegistrations();
           updateProjectNameBar();
 
-          let resolvedActivePath = activePath;
-          if (migrated && activePath) {
-            resolvedActivePath = joinPath(prefix, activePath);
-            window.editorStorage.setActiveFile(resolvedActivePath).catch(() => {});
+          let path = activePath;
+          if (migrated && path) {
+            path = joinPath(prefix, path);
+            window.editorStorage.setActiveFile(path).catch(() => {});
           }
 
-          const file = resolvedActivePath && importedFiles.find((f) => f.path === resolvedActivePath);
-          if (file) activateFile(resolvedActivePath, file.content);
+          const file = path && importedFiles.find((f) => f.path === path);
+          if (!file) return;
+          activateFile(path, file.content);
+          try {
+            const view = JSON.parse(localStorage.getItem("mccView:" + path));
+            if (view && editorInstance.getModel()) editorInstance.restoreViewState(view);
+          } catch (err) {}
         });
-      })
+      }))
       .catch((err) => console.warn("Could not restore persisted files", err));
   }
 
@@ -1206,10 +1232,10 @@ window.filesPanel = (function () {
 
     document.activeElement?.blur?.();
     hideSelectionHandles();
-    renderFilesList();
 
     overlay.classList.add("visible");
     panel.classList.add("visible");
+    renderFilesList();
   }
 
   function closeFilesPanel() {
@@ -2161,10 +2187,9 @@ optionsBtn.innerHTML = "&#8942;";
     // type is used automatically and has nothing to visibly "win", so no
     // badge for it.
     if (file.name === "manifest.json" && isManifestTypeAmbiguous(file.path) && isManifestDefault(file.path)) {
-      const badge = document.createElement("span");
-      badge.className = "file-default-badge";
-      badge.innerHTML = 'Default<span class="icon after i-export"></span>';
-      textBlock.appendChild(badge);
+      const icon = document.createElement("span");
+      icon.className = "icon i-pack default-icon";
+      nameEl.appendChild(icon);
     }
 
     row.appendChild(textBlock);
@@ -2297,8 +2322,7 @@ optionsBtn.innerHTML = "&#8942;";
       e.preventDefault();
       const name = nameInput.value.trim();
       if (name && !name.includes("/") && projectRootPath && name !== projectRootPath) {
-        const { folders, files } = getChildren(null);
-        if (folders.concat(files).some((i) => i.name === name)) alertAlreadyExists(name);
+        if (otherProjects.includes(name)) alertAlreadyExists(name);
         else performRenameFolder(projectRootPath, name);
       }
       nameInput.blur();
@@ -2716,9 +2740,13 @@ optionsBtn.innerHTML = "&#8942;";
     updateUndoRedo = (hooks && hooks.updateUndoRedo) || updateUndoRedo;
 
     bindFilesPanel();
-    monacoInstance.editor.onDidChangeMarkers(syncErrorsFromMarkers);
+    monacoInstance.editor.onDidChangeMarkers(scheduleErrorScan);
+    document.addEventListener("mcc-ignored-changed", scheduleErrorScan);
+    document.addEventListener("mcc-packages-changed", () => setTimeout(scheduleErrorScan, 1000));
     bindRenameDialogViewportTracking();
     restorePersistedFiles();
+    window.addEventListener("pagehide", saveView);
+    document.addEventListener("visibilitychange", saveView);
     loadExportCount();
   }
 

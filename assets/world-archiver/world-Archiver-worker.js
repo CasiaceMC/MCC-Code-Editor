@@ -150,7 +150,7 @@
 
     dirPaths.add("db");
     (dbFiles || []).forEach((f) => {
-      const zipPath = "db/" + f.relPath;
+      const zipPath = f.root ? f.relPath : "db/" + f.relPath;
       collectDirPaths(zipPath, dirPaths);
       const data = f.bytes instanceof Uint8Array ? f.bytes : utf8Bytes(f.content || "");
       fileEntries.push({ name: zipPath, data });

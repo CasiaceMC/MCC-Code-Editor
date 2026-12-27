@@ -1,7 +1,7 @@
 // Bump CACHE_NAME whenever any cached file changes — the fetch handler
 // below serves from the cache first, so this is what makes users pick up
 // the new files.
-const CACHE_NAME = 'casiacemc-app-v1.3.4';
+const CACHE_NAME = 'casiacemc-app-v2.0.0';
 
 const FILES_TO_CACHE = [
   './',
@@ -10,12 +10,26 @@ const FILES_TO_CACHE = [
   './main.css',
   './main.js',
   './storage.js',
+  './assets/more-settings.js',
+  './assets/icons/common/code.svg',
+  './assets/icons/common/info.svg',
+  './assets/icons/settings/highlighter.svg',
+  './assets/icons/settings/upload.svg',
+  './assets/interface-settings.js',
+  './assets/icons/settings/interface.svg',
+  './assets/icons/settings/moon.svg',
+  './assets/icons/settings/sun.svg',
+  './assets/icons/settings/upload-bg.svg',
+  './assets/icons/settings/replace-bg.svg',
+  './assets/projects-panel.js',
+  './assets/icons/common/add-pack.svg',
   './assets/icons/media/play.svg',
   './assets/icons/media/pause.svg',
   './assets/icons/files/file-changed.svg',
   './assets/icons/files/saved-file.svg',
   './assets/icons/files/saved-folder.svg',
-  './assets/icons/common/export-package.svg',
+  './assets/icons/common/pack.svg',
+  './assets/icons/common/pack-export.svg',
   './assets/icons/common/home.svg',
   './assets/icons/common/pencil.svg',
   './assets/icons/common/rotate-ccw.svg',

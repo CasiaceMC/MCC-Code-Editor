@@ -251,6 +251,8 @@ window.editorStorage = (function () {
     setDefaultManifests: setDefaultManifests,
     getExportCount: getExportCount,
     setExportCount: setExportCount,
+    getMeta: getMeta,
+    setMeta: setMeta,
     getPackage: getPackage,
     installPackage: installPackage,
     revertPackage: revertPackage

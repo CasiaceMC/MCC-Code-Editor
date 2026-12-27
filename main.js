@@ -212,6 +212,7 @@ window.languageHelpers = window.languageHelpers || {};
         monacoInstance = monaco;
         defineMineralDarkTheme(monacoInstance);
         createEditor();
+        window.interfaceSettings?.apply(monacoInstance);
 
         window.editorOverlays?.init(monacoInstance, editorInstance);
         window.touchInput?.init(monacoInstance, editorInstance);
