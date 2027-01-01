@@ -1,0 +1,136 @@
+/* ── Projects panel ── */
+#files-view,
+#projects-view {
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+#files-view { display: flex; }
+
+#projects-view {
+  display: none;
+  background: #14161AD9;
+}
+
+#files-panel[data-tab="projects"] #files-view { display: none; }
+
+#files-panel[data-tab="projects"] #projects-view { display: flex; }
+
+#pack-list-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  height: 38px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid #2A2D35;
+  font-size: 13px;
+}
+
+#btn-pack-delete, .pack-trash { color: #FF7070; }
+
+#pack-list { flex: 1; overflow-y: auto; }
+
+.pack-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 8px 0 12px;
+  border-left: 2px solid transparent;
+  border-bottom: 1px solid #1F2229;
+  font-size: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+.pack-row.active { background: #1C1F26; border-left-color: #9566FF; }
+
+.pack-row.selected { background: #1C1F26; border-left-color: #84E0D3; }
+
+.pack-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#btn-create-project {
+  display: none;
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 2px;
+  background: #9566FF33;
+  color: #C9B8FF;
+  font-size: 12px;
+  pointer-events: auto;
+}
+
+body.no-project #btn-create-project { display: block; }
+
+body.no-project #btn-panel-more,
+body.no-project #btn-test-export,
+body.no-project #project-name-input { visibility: hidden; }
+
+/* ── Project dialog ── */
+#pack-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 14100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #00000099;
+}
+
+#pack-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 82%;
+  max-width: 320px;
+  padding: 16px;
+  background: #1C1F26;
+  border: 1px solid #2A2D35;
+  border-radius: 2px;
+}
+
+.pack-confirm-title { font-size: 13px; font-weight: 600; }
+
+.pack-confirm-text { font-size: 12px; color: #B2B8CE; line-height: 1.5; }
+
+#pack-confirm input {
+  height: 34px;
+  padding: 0 10px;
+  background: #14161A;
+  border: 1px solid #3A3F4A;
+  border-radius: 2px;
+  color: #E8E3D8;
+  outline: none;
+}
+
+.pack-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.pack-confirm-actions button {
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 2px;
+  background: #23262E;
+  color: #D2D4E2;
+  font-size: 12px;
+}
+
+.pack-confirm-actions [data-yes] { background: #FF444433; color: #FF9494; }
+
+.pack-confirm-actions [data-yes].primary { background: #9566FF33; color: #C9B8FF; }
+
+.pack-confirm-actions button:disabled { opacity: 0.4; }
+
+#pack-confirm { background: transparent; }
+
+#pack-confirm-box { background: #1C1F2699; }
