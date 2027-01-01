@@ -1,0 +1,663 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  background-color: #14161A;
+  color: #E8E3D8;
+}
+
+body {
+  position: fixed;
+  top: 0;
+  left: 0;
+}
+
+/* ── Square icon buttons (Files panel header "⋮" buttons) ── */
+.toolbar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  outline: none;
+  background: #23262E;
+  color: #6B7280;
+  font-size: 15px;
+  border-radius: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, color 0.15s;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.toolbar-btn:hover {
+  background: #2A2D35;
+  color: #D2D4E2;
+}
+
+.toolbar-btn:focus {
+  outline: none;
+}
+
+.toolbar-btn:active {
+  background: #32363F;
+  color: #D2D4E2;
+}
+
+/* ── Accessible-but-invisible file input trigger ── */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Loading overlay ── */
+#loading-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background-color: #14161A;
+  z-index: 14000;
+  transition: opacity 0.25s ease-out, visibility 0.25s;
+}
+
+#loading-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100lvh;
+  background: center / cover no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+#loading-spinner,
+#loading-text { position: relative; }
+
+#loading-overlay.is-hidden {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#loading-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #2A2D35;
+  border-top-color: #9D80FF;
+  border-radius: 50%;
+  animation: mineral-spin 0.7s linear infinite;
+}
+
+#loading-text {
+  font-size: 13px;
+  color: #8C9199;
+}
+
+@keyframes mineral-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Archiver loading overlay (.mcworld export) ── */
+#archiver-loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background-color: #14161Ae6;
+}
+
+#archiver-loading-overlay.visible {
+  display: flex;
+}
+
+#archiver-loading-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 82%;
+  max-width: 360px;
+}
+
+#archiver-percent {
+  align-self: flex-start;
+  margin-bottom: -8px;
+  font-size: 12px;
+  color: #8C9199;
+  font-family: monospace;
+}
+
+#archiver-progress {
+  width: 100%;
+  height: 4px;
+  background: #2A2D35;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+#archiver-progress-fill {
+  width: 0;
+  height: 100%;
+  background: #9D80FF;
+}
+
+#archiver-loading-label {
+  font-size: 12px;
+  color: #8C9199;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+}
+
+#archiver-cancel-row {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+#archiver-cancel-btn {
+  height: 30px;
+  padding: 0 16px;
+  border: none;
+  outline: none;
+  background: #23262E;
+  color: #D2D4E2;
+  font-size: 12px;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  border-radius: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#archiver-cancel-btn:hover {
+  background: #2A2D35;
+}
+
+#archiver-cancel-btn:active {
+  background: #32363F;
+}
+
+/* ── Wide text buttons (top toolbar, settings close) ── */
+.toolbar-btn-wide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 16px;
+  border: none;
+  outline: none;
+  background: #23262E;
+  color: #6B7280;
+  font-size: 12px;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  border-radius: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, color 0.15s;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.toolbar-btn-wide:hover {
+  background: #2A2D35;
+  color: #D2D4E2;
+}
+
+.toolbar-btn-wide:active,
+.toolbar-btn-wide.active {
+  background: #32363F;
+  color: #D2D4E2;
+}
+
+.find-field {
+  flex: 1;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid #2A2D35;
+  border-radius: 2px;
+  background: #23262E99;
+  color: #E8E3D8;
+  font-size: 12px;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  outline: none;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.find-field::-webkit-search-decoration,
+.find-field::-webkit-search-cancel-button,
+.find-field::-webkit-search-results-button,
+.find-field::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+}
+
+.find-field::placeholder {
+  color: #6B7280;
+}
+
+.file-options-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: #2A2D35;
+}
+
+.file-options-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #D2D4E2;
+  font-size: 12px;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  border-radius: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.file-options-item:hover,
+.file-options-item:active {
+  background: #23262E;
+}
+
+.file-options-item.danger {
+  color: #FF7070;
+}
+
+/* ── Generic confirm dialog ── */
+#confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 13500;
+  background: rgba(0, 0, 0, 0.6);
+  display: none;
+}
+
+#confirm-overlay.visible {
+  display: block;
+}
+
+#rename-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 13500;
+  background: transparent;
+  display: none;
+}
+
+#rename-overlay.visible {
+  display: block;
+}
+
+#confirm-dialog {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 14000;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  width: 82%;
+  max-width: 320px;
+  background: #1C1F26;
+  border: 1px solid #2A2D35;
+  border-radius: 2px;
+  padding: 16px;
+}
+
+#confirm-dialog.visible {
+  display: flex;
+}
+
+#rename-dialog {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translateX(-50%);
+  z-index: 14000;
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 86%;
+  max-width: 340px;
+  background: #1C1F2699;
+  border: 1px solid #2A2D35;
+  border-radius: 2px;
+  padding: 18px;
+}
+
+#rename-dialog.visible {
+  display: flex;
+}
+
+#confirm-title,
+#rename-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #E8E3D8;
+}
+
+#rename-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#rename-close-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #6B7280;
+  font-size: 16px;
+  line-height: 1;
+  border-radius: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#rename-close-btn:hover,
+#rename-close-btn:active {
+  background: #23262E;
+  color: #D2D4E2;
+}
+
+#confirm-message {
+  font-size: 12px;
+  color: #B2B8CE;
+  line-height: 1.5;
+}
+
+#confirm-actions,
+#rename-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+#confirm-cancel-btn,
+#confirm-ok-btn,
+#rename-ok-btn {
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  outline: none;
+  background: #23262E;
+  color: #D2D4E2;
+  font-size: 12px;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  border-radius: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#confirm-cancel-btn:hover {
+  background: #2A2D35;
+}
+
+#confirm-ok-btn,
+#rename-ok-btn {
+  background: #9566FF33;
+  color: #C9B8FF;
+}
+
+#confirm-ok-btn:hover,
+#rename-ok-btn:hover {
+  background: #9566FF55;
+}
+
+#confirm-ok-btn.danger {
+  background: #FF444433;
+  color: #FF9494;
+}
+
+#confirm-ok-btn.danger:hover {
+  background: #FF444455;
+}
+
+#rename-input {
+  width: 100%;
+  box-sizing: border-box !important;
+  height: 72px !important;
+  padding: 12px 16px !important;
+  font-size: 13px !important;
+  background: #14161A;
+  border: 1px solid #3A3F4A;
+  border-radius: 2px;
+  color: #E8E3D8;
+  outline: none;
+}
+
+.icon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+  pointer-events: none;
+}
+
+.i-files { --icon: url("assets/icons/common/files.svg"); }
+
+.i-options { --icon: url("assets/icons/common/options.svg"); }
+
+.i-diagnose { --icon: url("assets/icons/editor/diagnose.svg"); }
+
+.i-find { --icon: url("assets/icons/editor/find.svg"); }
+
+.i-undo { --icon: url("assets/icons/editor/undo.svg"); }
+
+.i-redo { --icon: url("assets/icons/editor/redo.svg"); }
+
+.i-bug { --icon: url("assets/icons/editor/bug.svg"); }
+
+.i-copy { --icon: url("assets/icons/editor/copy.svg"); }
+
+.i-cut { --icon: url("assets/icons/editor/cut.svg"); }
+
+.i-paste { --icon: url("assets/icons/editor/paste.svg"); }
+
+.i-select-all { --icon: url("assets/icons/editor/select-all.svg"); }
+
+.i-brackets { --icon: url("assets/icons/editor/select-brackets.svg"); }
+
+.i-delete { --icon: url("assets/icons/editor/delete.svg"); }
+
+.i-format { --icon: url("assets/icons/editor/format.svg"); }
+
+.i-comment { --icon: url("assets/icons/editor/comment.svg"); }
+
+.i-dup { --icon: url("assets/icons/editor/dup-line.svg"); }
+
+.i-export { --icon: url("assets/icons/common/pack-export.svg"); }
+
+.i-pack { --icon: url("assets/icons/common/pack.svg"); }
+
+.i-pencil { --icon: url("assets/icons/common/pencil.svg"); }
+
+.i-reset { --icon: url("assets/icons/common/rotate-ccw.svg"); }
+
+.i-save { --icon: url("assets/icons/common/save.svg"); }
+
+.i-settings { --icon: url("assets/icons/common/settings.svg"); }
+
+.i-trash { --icon: url("assets/icons/common/trash.svg"); }
+
+.i-copy-files { --icon: url("assets/icons/files/copy-files.svg"); }
+
+.i-copy-folders { --icon: url("assets/icons/files/copy-folders.svg"); }
+
+.i-new-file { --icon: url("assets/icons/files/create-file.svg"); }
+
+.i-new-folder { --icon: url("assets/icons/files/create-folder.svg"); }
+
+.i-up-file { --icon: url("assets/icons/files/upload-file.svg"); }
+
+.i-up-folder { --icon: url("assets/icons/files/upload-folder.svg"); }
+
+.file-options-item .icon {
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.file-options-item .icon.after {
+  margin: 0 0 0 8px;
+  color: #5FD68A;
+}
+
+.bare-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #8C9199;
+}
+
+.i-changed { --icon: url("assets/icons/files/file-changed.svg"); }
+
+.i-saved-file { --icon: url("assets/icons/files/saved-file.svg"); }
+
+.i-saved-folder { --icon: url("assets/icons/files/saved-folder.svg"); }
+
+.i-play { --icon: url("assets/icons/media/play.svg"); }
+
+.i-pause { --icon: url("assets/icons/media/pause.svg"); }
+
+.default-icon {
+  width: 11px;
+  height: 11px;
+  margin-left: 4px;
+  vertical-align: -1px;
+  color: #5FD68A;
+}
+
+.badge-out {
+  animation: badge-out 0.25s ease-out forwards;
+}
+
+@keyframes badge-out {
+  to { opacity: 0; }
+}
+
+.i-add-pack { --icon: url("assets/icons/common/add-pack.svg"); }
+
+#btn-pack-add:disabled { opacity: 0.3; }
+
+.i-interface { --icon: url("assets/icons/settings/interface.svg"); }
+
+.i-moon { --icon: url("assets/icons/settings/moon.svg"); }
+
+.i-sun { --icon: url("assets/icons/settings/sun.svg"); }
+
+.i-up-bg { --icon: url("assets/icons/settings/upload-bg.svg"); }
+
+.i-wallpaper { --icon: url("assets/icons/editor/wallpaper.svg"); }
+
+.i-bug-off { --icon: url("assets/icons/settings/bug-off.svg"); }
+
+.i-library { --icon: url("assets/icons/settings/library.svg"); }
+
+.i-list-size { --icon: url("assets/icons/files/file-list-size.svg"); }
+
+.i-replace-bg { --icon: url("assets/icons/settings/replace-bg.svg"); }
+
+.i-code { --icon: url("assets/icons/common/code.svg"); }
+
+.i-info { --icon: url("assets/icons/common/info.svg"); }
+
+.i-highlighter { --icon: url("assets/icons/settings/highlighter.svg"); }
+
+.i-upload { --icon: url("assets/icons/settings/upload.svg"); }
+
+.i-font { --icon: url("assets/icons/settings/font.svg"); }
+.i-tab { --icon: url("assets/icons/settings/tab.svg"); }
+.i-palette { --icon: url("assets/icons/settings/palette.svg"); }
+.i-update { --icon: url("assets/icons/settings/update.svg"); }
+.i-create-snippet { --icon: url("assets/icons/settings/create-snippet.svg"); }
+.i-snippet { --icon: url("assets/icons/settings/snippet.svg"); }
+.i-file-code { --icon: url("assets/icons/settings/file-code.svg"); }
+.i-replace { --icon: url("assets/icons/editor/replace.svg"); }
+.i-replace-all { --icon: url("assets/icons/editor/replace-all.svg"); }
+
+/* ── Sliders ── */
+:root {
+  --range-track: #23262E;
+  --range-thumb: #1C1F26;
+}
+
+body.day {
+  --range-track: #DAD5CA;
+  --range-thumb: #CEC9BE;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  touch-action: pan-y;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(to right, #9D80FF99 var(--fill, 0%), var(--range-track) var(--fill, 0%));
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border: none;
+  border-radius: 50%;
+  background: var(--range-thumb);
+}
