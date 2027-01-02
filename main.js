@@ -193,6 +193,28 @@ window.languageHelpers = window.languageHelpers || {};
     return Promise.all(jobs);
   }
 
+  // Monaco loads its JSON and JavaScript services only on first use. Loading them
+  // early puts them in the cache, so suggestions work when the local server is off.
+  function warmLanguages(tries) {
+    const json = monacoInstance.json?.getWorker ? monacoInstance.json : monacoInstance.languages.json;
+    const workers = { json: () => json.getWorker(), javascript: () => monacoInstance.languages.typescript.getJavaScriptWorker() };
+    Object.keys(workers).forEach((language) => {
+      const model = monacoInstance.editor.createModel("", language);
+      const attempt = (left) => setTimeout(() => {
+        Promise.resolve()
+          .then(workers[language])
+          .then((access) => access(model.uri))
+          .then(() => model.dispose())
+          .catch((err) => {
+            if (left > 0) return attempt(left - 1);
+            model.dispose();
+            console.warn("Could not preload " + language, err);
+          });
+      }, 1000);
+      attempt(tries);
+    });
+  }
+
   // ── Boot ──
   function boot() {
     require.config({ paths: { vs: MONACO_VS_PATH } });
@@ -205,6 +227,7 @@ window.languageHelpers = window.languageHelpers || {};
         window.interfaceSettings?.apply(monacoInstance);
 
         window.editorOverlays?.init(monacoInstance, editorInstance);
+        navigator.serviceWorker?.ready.then(() => setTimeout(warmLanguages, 2000, 5));
         window.touchInput?.init(monacoInstance, editorInstance);
         window.keyboardToolbar?.init(monacoInstance, editorInstance);
         window.filesPanel?.init(monacoInstance, editorInstance, {

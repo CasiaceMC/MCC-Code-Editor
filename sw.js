@@ -1,4 +1,6 @@
-const CACHE_NAME = 'casiacemc-app-v2.14.0';
+const CACHE_NAME = 'casiacemc-app-v2.15.0';
+// Monaco only changes with its own version, so app updates keep it.
+const MONACO_CACHE = 'casiacemc-monaco-0.55.1';
 
 // ── Cached files ──
 const FILES_TO_CACHE = [
@@ -99,24 +101,33 @@ const FILES_TO_CACHE = [
 ];
 
 // ── Lifecycle ──
+const OPTIONAL = /\.(svg|dat|log|json)$|\/(CURRENT|MANIFEST-\d+)$/;
+
+// 'reload' skips the browser's HTTP cache, so an update never stores old copies.
+const fresh = (path) => new Request(path, { cache: 'reload' });
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(FILES_TO_CACHE))
+    caches.open(CACHE_NAME).then((cache) => Promise.all([
+      cache.addAll(FILES_TO_CACHE.filter((path) => !OPTIONAL.test(path)).map(fresh)),
+      // A missing icon must not block the whole update.
+      Promise.allSettled(FILES_TO_CACHE.filter((path) => OPTIONAL.test(path)).map((path) => cache.add(fresh(path))))
+    ]))
   );
   self.skipWaiting();
 });
 
+// Removes old file caches only. Projects live in IndexedDB and are never touched.
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
+    caches.keys()
+      .then((keys) => Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key.startsWith('casiacemc-') && key !== CACHE_NAME && key !== MONACO_CACHE)
           .map((key) => caches.delete(key))
-      )
-    )
+      ))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 // ── Cache first ──
@@ -127,19 +138,20 @@ self.addEventListener('fetch', (event) => {
   if (!url.protocol.startsWith('http')) return;
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
+  const cacheName = url.pathname.includes('/assets/monaco/') ? MONACO_CACHE : CACHE_NAME;
 
-      return fetch(event.request).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
-          const clone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return networkResponse;
-      });
-    })
+  event.respondWith(
+    caches.open(cacheName).then((cache) =>
+      cache.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
+        if (cachedResponse) return cachedResponse;
+
+        return fetch(event.request).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            cache.put(event.request, networkResponse.clone());
+          }
+          return networkResponse;
+        });
+      })
+    )
   );
 });

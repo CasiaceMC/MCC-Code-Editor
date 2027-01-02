@@ -10,13 +10,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
   <title>MCC CODE EDITOR</title>
   <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="main.css?v=2.14.0" />
-<link rel="stylesheet" href="styles/editor.css?v=2.14.0" />
-<link rel="stylesheet" href="styles/files-panel.css?v=2.14.0" />
-<link rel="stylesheet" href="styles/preview.css?v=2.14.0" />
-<link rel="stylesheet" href="styles/home.css?v=2.14.0" />
-<link rel="stylesheet" href="styles/settings.css?v=2.14.0" />
-<link rel="stylesheet" href="styles/snippets.css?v=2.14.0" />
+<link rel="stylesheet" href="main.css?v=2.15.0" />
+<link rel="stylesheet" href="styles/editor.css?v=2.15.0" />
+<link rel="stylesheet" href="styles/files-panel.css?v=2.15.0" />
+<link rel="stylesheet" href="styles/preview.css?v=2.15.0" />
+<link rel="stylesheet" href="styles/home.css?v=2.15.0" />
+<link rel="stylesheet" href="styles/settings.css?v=2.15.0" />
+<link rel="stylesheet" href="styles/snippets.css?v=2.15.0" />
   <style>
     html,
     body {
@@ -495,37 +495,60 @@
   </div>
 
   <script>
+    // ── Auto update ──
     if ('serviceWorker' in navigator) {
+      const hadWorker = !!navigator.serviceWorker.controller;
+      let reloading = false;
+
+      const reload = () => {
+        if (reloading) return;
+        reloading = true;
+        Promise.resolve(window.filesPanel && window.filesPanel.flushSaves())
+          .then(() => location.reload());
+      };
+
+      // Reload right after opening, otherwise wait until the app is in the background.
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadWorker) return;
+        if (performance.now() < 15000 || document.hidden) reload();
+        else document.addEventListener('visibilitychange', () => { if (document.hidden) reload(); });
+      });
+
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js')
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+          .then((registration) => {
+            const check = () => registration.update().catch(() => {});
+            check();
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+          })
           .catch((err) => console.error('Service worker registration failed:', err));
       });
     }
   </script>
 
   <script src="assets/monaco/min/vs/loader.js"></script>
-  <script src="assets/language-helpers/jsCode-Helper.js?v=2.14.0"></script>
-  <script src="assets/language-helpers/jsonCode-Helper.js?v=2.14.0"></script>
-  <script src="assets/language-helpers/txt-Helper.js?v=2.14.0"></script>
-  <script src="assets/language-helpers/lang-Helper.js?v=2.14.0"></script>
-  <script src="assets/language-helpers/mcfunction-Helper.js?v=2.14.0"></script>
-  <script src="assets/language-helpers/molang-Helper.js?v=2.14.0"></script>
-  <script src="storage.js?v=2.14.0"></script>
-  <script src="assets/world-archiver/world-Archiver.js?v=2.14.0"></script>
+  <script src="assets/language-helpers/jsCode-Helper.js?v=2.15.0"></script>
+  <script src="assets/language-helpers/jsonCode-Helper.js?v=2.15.0"></script>
+  <script src="assets/language-helpers/txt-Helper.js?v=2.15.0"></script>
+  <script src="assets/language-helpers/lang-Helper.js?v=2.15.0"></script>
+  <script src="assets/language-helpers/mcfunction-Helper.js?v=2.15.0"></script>
+  <script src="assets/language-helpers/molang-Helper.js?v=2.15.0"></script>
+  <script src="storage.js?v=2.15.0"></script>
+  <script src="assets/world-archiver/world-Archiver.js?v=2.15.0"></script>
 
   <!-- ── Editor modules ── -->
-  <script src="assets/editor-overlays.js?v=2.14.0"></script>
-  <script src="assets/touch-input.js?v=2.14.0"></script>
-  <script src="assets/keyboard-toolbar.js?v=2.14.0"></script>
-  <script src="assets/files-panel.js?v=2.14.0"></script>
-  <script src="assets/settings-panel.js?v=2.14.0"></script>
-  <script src="assets/projects-panel.js?v=2.14.0"></script>
-  <script src="assets/pickers.js?v=2.14.0"></script>
-  <script src="assets/interface-settings.js?v=2.14.0"></script>
-  <script src="assets/more-settings.js?v=2.14.0"></script>
-  <script src="assets/snippets.js?v=2.14.0"></script>
+  <script src="assets/editor-overlays.js?v=2.15.0"></script>
+  <script src="assets/touch-input.js?v=2.15.0"></script>
+  <script src="assets/keyboard-toolbar.js?v=2.15.0"></script>
+  <script src="assets/files-panel.js?v=2.15.0"></script>
+  <script src="assets/settings-panel.js?v=2.15.0"></script>
+  <script src="assets/projects-panel.js?v=2.15.0"></script>
+  <script src="assets/pickers.js?v=2.15.0"></script>
+  <script src="assets/interface-settings.js?v=2.15.0"></script>
+  <script src="assets/more-settings.js?v=2.15.0"></script>
+  <script src="assets/snippets.js?v=2.15.0"></script>
 
-  <script src="main.js?v=2.14.0"></script>
+  <script src="main.js?v=2.15.0"></script>
 
 </body>
 

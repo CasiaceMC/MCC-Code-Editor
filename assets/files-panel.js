@@ -2895,6 +2895,13 @@ optionsBtn.innerHTML = "&#8942;";
     return file && !file.binary ? getFileLiveContent(file) : null;
   }
 
+  function flushSaves() {
+    return Promise.all(Array.from(autosaveTimers.keys()).map((path) => {
+      clearTimeout(autosaveTimers.get(path));
+      return saveModel(path);
+    }));
+  }
+
   function init(monaco, editor, hooks) {
     monacoInstance = monaco;
     editorInstance = editor;
@@ -2913,5 +2920,5 @@ optionsBtn.innerHTML = "&#8942;";
     loadExportCount();
   }
 
-  return { init, getProjectFiles, getFileContext, getTextAt, leaveProject, enterProject, forgetProjects, whenReady: () => ready };
+  return { init, getProjectFiles, getFileContext, getTextAt, flushSaves, leaveProject, enterProject, forgetProjects, whenReady: () => ready };
 })();
