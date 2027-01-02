@@ -1,0 +1,246 @@
+/* ── Snippet list ── */
+.snip-create {
+  width: 100%;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  outline: none;
+  background: transparent;
+  text-align: left;
+}
+
+.snip-create:disabled { opacity: 0.4; }
+
+#snip-count { font-size: 10px; color: #6B7280; }
+
+.snip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 38px;
+  border-bottom: 1px solid #1F2229;
+}
+
+.snip-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #D2D4E2;
+  font-size: 12px;
+}
+
+.snip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snip-trash { color: #FF7070; }
+
+.snip-tag { font-size: 9px; font-weight: 700; }
+
+.snip-tag.js { color: #E8D44D; }
+
+.snip-tag.json { color: #9D80FF; }
+
+.drop-scrim.center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.snip-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 86%;
+  max-width: 340px;
+  padding: 18px;
+  box-sizing: border-box;
+  background: #1C1F2699;
+  border: 1px solid #2A2D35;
+  border-radius: 2px;
+}
+
+.snip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: #E8E3D8;
+}
+
+.snip-box input {
+  height: 48px;
+  padding: 0 14px;
+  background: #14161A;
+  border: 1px solid #3A3F4A;
+  border-radius: 2px;
+  color: #E8E3D8;
+  font-size: 13px;
+  outline: none;
+}
+
+.snip-message { font-size: 13px; color: #E8E3D8; }
+
+.snip-note:empty { display: none; }
+
+.snip-note { font-size: 11px; color: #FF7070; }
+
+.snip-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.snip-actions.spread { justify-content: space-between; }
+
+.snip-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  outline: none;
+  border-radius: 2px;
+  background: #23262E;
+  color: #D2D4E2;
+  font-size: 12px;
+}
+
+.snip-btn.primary { background: #9566FF33; color: #C9B8FF; }
+
+.snip-btn.danger { background: #FF444433; color: #FF9494; }
+
+/* ── Snippet mode ── */
+#snip-bar {
+  display: flex;
+  align-items: center;
+}
+
+.snip-back,
+.snip-done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.snip-back { color: #FF5555; }
+
+.snip-done { color: #E8E3D8; }
+
+.snip-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: #3A3F4A;
+}
+
+body.snippet-editing #btn-files,
+body.snippet-editing #btn-snippets { display: none !important; }
+
+#snip-error {
+  position: fixed;
+  z-index: 13600;
+  padding: 8px 12px;
+  background: #1C1F2699;
+  border: 1px solid #FF444455;
+  border-radius: 2px;
+  color: #E8E3D8;
+  font-size: 12px;
+}
+
+#snip-error::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 14px;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 8px solid #FF444499;
+}
+
+/* ── Snippet picker ── */
+#snip-picker {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 200px;
+  padding: 6px;
+  box-sizing: border-box;
+  background: #1C1F2699;
+  border: 1px solid #2A2D35;
+  border-radius: 2px;
+}
+
+.snip-search {
+  position: relative;
+  display: flex;
+}
+
+#snip-picker input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 28px 0 8px;
+  background: #14161A;
+  border: 1px solid #3A3F4A;
+  border-radius: 2px;
+  color: #E8E3D8;
+  font-size: 12px;
+  outline: none;
+}
+
+.snip-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 28px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #FF5555;
+  font-size: 12px;
+}
+
+.snip-clear[hidden] { display: none; }
+
+#snip-items {
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+#snip-items button {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #D2D4E2;
+  font-size: 12px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snip-empty { padding: 8px; font-size: 11px; color: #8C9199; }
